@@ -1,13 +1,8 @@
-// Render: everything the canvas paints of the world itself — the bright
-// cream arena, the Ember Core, the Glooms, Wick, bullets, drops, particles
-// and floaters. Dark ink sprites on a light ground; screens and HUD live
-// in ui.js. Every actor is a layered vector build — gradient bodies, cast
-// shadows, rim light — and Wick's lantern is a real light source: it
-// pools on the floor and rims any Gloom that comes close.
+// Render: everything the canvas paints of the world itself — the bright cream arena, the Ember Core
 
 import { FOE_TYPES, platesLeft, rimPoint } from './foes.js';
 import { POWERUPS } from './weapons.js';
-import { GRAZE_R, REPAIR_COST } from './world.js';
+import { GRAZE_R, REPAIR_COST, scoopCap } from './world.js';
 
 export const INK = '#2b2135';
 export const PAPER = '#fdf6e0';
@@ -32,11 +27,7 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/**
- * A soft cast shadow: one flattened, blurred-by-gradient ellipse an actor
- * stands on. Every character and the Core casts one, so the cast sits IN the
- * arena's light instead of floating on top of the plate.
- */
+/** A soft cast shadow: one flattened, blurred-by-gradient ellipse an actor stands on. */
 function castShadow(ctx, x, y, rx, ry, alpha = 0.22) {
   const g = ctx.createRadialGradient(x, y, 1, x, y, rx);
   g.addColorStop(0, `rgba(23, 16, 31, ${alpha})`);
@@ -80,19 +71,21 @@ function lanternPos(state) {
   return { x: p.x + Math.cos(p.face) * 30, y: p.y + Math.sin(p.face) * 30 };
 }
 
-/**
- * Rim light from the lantern: a warm arc stroked on the side of a foe that
- * faces Wick's lamp, fading with distance. A Gloom inside ~210 px of the
- * flame is visibly lit by it; beyond that the arc is gone, so proximity
- * itself reads as light.
- */
+/** LIGHT = AMMO: the lantern burns on what Wick carries. A full scoop throws the v4 light */
+function lightScale(state) {
+  const cap = scoopCap(state);
+  return 0.45 + 0.55 * (cap > 0 ? (state.scoop || 0) / cap : 0);
+}
+
+/** Rim light from the lantern: a warm arc stroked on the side of a foe that faces Wick's lamp */
 function lanternRim(ctx, state, foe) {
   const lamp = lanternPos(state);
+  const reach = 215 * lightScale(state);
   const d = Math.hypot(lamp.x - foe.x, lamp.y - foe.y);
-  if (d > 215) return;
+  if (d > reach) return;
   const a = Math.atan2(lamp.y - foe.y, lamp.x - foe.x);
   ctx.save();
-  ctx.globalAlpha = 0.75 * (1 - d / 215);
+  ctx.globalAlpha = 0.75 * (1 - d / reach);
   ctx.strokeStyle = '#ffcf6e';
   ctx.lineWidth = Math.max(2, foe.r * 0.09);
   ctx.lineCap = 'round';
@@ -108,11 +101,7 @@ function hash01(i, salt = 0) {
   return v - Math.floor(v);
 }
 
-/**
- * Drifting ember motes: the arena's air. Each mote's whole path is a pure
- * function of its index and the world clock (rise, sway, twinkle), so a
- * staged frame is reproducible exactly and live play pays no RNG for them.
- */
+/** Drifting ember motes: the arena's air. Each mote's whole path is a pure function of its index and */
 function drawMotes(ctx, state, count, rgb, maxR, alpha) {
   for (let i = 0; i < count; i += 1) {
     const seedX = hash01(i, 1);
@@ -145,11 +134,7 @@ export function text(ctx, str, x, y, size, color = INK, align = 'center', weight
   ctx.fillText(str, x, y);
 }
 
-/**
- * The arena plates: the floor's hue shifts by wave band — gold day, teal
- * dusk, luminous deep blue — while every UI panel stays cream and ink, so
- * the HUD reads identically in every band. No plate ever goes black.
- */
+/** The arena plates: the floor's hue shifts by wave band — gold day, teal dusk, luminous deep blue */
 const ARENA_PLATES = [
   { inner: '#fff3cf', mid: '#f9ecca', edge: '#f3e2bc', dot: 'rgba(74, 43, 92, 0.10)', ring: 'rgba(14, 124, 134, 0.75)', caption: 'rgba(14, 124, 134, 0.85)' },
   { inner: '#e6f7ec', mid: '#bfe6d2', edge: '#8fc9b4', dot: 'rgba(14, 90, 86, 0.14)', ring: 'rgba(10, 92, 102, 0.8)', caption: '#0a5c66' },
@@ -162,11 +147,7 @@ function plateFor(state) {
   return ARENA_PLATES[0];
 }
 
-/**
- * Rim machinery in the frame's corners: brass gear rings turning slowly with
- * the world clock, half-tucked under the border so the arena reads as a built
- * machine, not a blank board. Pure dressing — a function of state.time only.
- */
+/** Rim machinery in the frame's corners: brass gear rings turning slowly with the world clock */
 function drawRimMachinery(ctx, state) {
   const corners = [[30, 30], [1250, 30], [30, 770], [1250, 770]];
   corners.forEach(([cx, cy], ci) => {
@@ -230,9 +211,7 @@ function drawArena(ctx, state) {
       ctx.fill();
     }
   }
-  // The same grid, lit where the fight is: dots inside the lantern's reach
-  // and around the Core flare up in warm light, so the floor itself answers
-  // the action instead of sitting flat under it.
+    // The same grid, lit where the fight is: dots inside the lantern's reach and around the Core flare up
   const lamp = lanternPos(state);
   for (const [lx, ly, lr, rgb, peak] of [
     [lamp.x, lamp.y, 195, '255, 207, 110', 0.5],
@@ -252,8 +231,7 @@ function drawArena(ctx, state) {
     }
     ctx.restore();
   }
-  // Ember Surge heats the whole plate: a hotter wash, a colour-temperature
-  // shift toward the rim, and embers rising through the frame.
+    // Ember Surge heats the whole plate: a hotter wash, a colour-temperature shift toward the rim
   if (state.surgeT > 0) {
     ctx.fillStyle = 'rgba(255, 122, 26, 0.13)';
     ctx.fillRect(0, 0, 1280, 800);
@@ -379,9 +357,8 @@ function drawCore(ctx, state) {
 function drawDrop(ctx, drop) {
   const bob = Math.sin(drop.life * 5) * 3;
   const y = drop.y + bob;
-  const colors = { oil: GREEN, lens: TEAL, heart: RED, scrap: '#c9973f' };
-  // A lit medallion: shadow on the floor, a warm halo, a gradient face with a
-  // bright rim — a drop reads as a physical token, not a sticker.
+  const colors = { oil: GREEN, lens: TEAL, heart: RED, scrap: '#c9973f', ember: '#ff7a1a' };
+    // A lit medallion: shadow on the floor, a warm halo, a gradient face with a bright rim
   castShadow(ctx, drop.x, drop.y + 17, 20, 7, 0.18);
   lightPool(ctx, drop.x, y, 34, '255, 207, 110', 0.3);
   const face = ctx.createRadialGradient(drop.x - 6, y - 7, 3, drop.x, y, 20);
@@ -418,6 +395,20 @@ function drawDrop(ctx, drop) {
     ctx.moveTo(drop.x + 6, y + 6);
     ctx.lineTo(drop.x + 12, y + 12);
     ctx.stroke();
+  } else if (drop.kind === 'ember') {
+        // A loose ember: a coal with a living flame core at the token's heart — the scoop's own currency
+    const orb = ctx.createRadialGradient(drop.x - 2, y - 3, 1, drop.x, y, 11);
+    orb.addColorStop(0, '#ffe9a8');
+    orb.addColorStop(0.45, '#ff7a1a');
+    orb.addColorStop(1, '#b23c17');
+    ctx.fillStyle = orb;
+    ctx.beginPath();
+    ctx.arc(drop.x, y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3cf';
+    ctx.beginPath();
+    ctx.arc(drop.x - 2, y - 3, 3.4, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Scrap: a brass shard, the two-use currency — unmistakably not a power-up.
     ctx.save();
@@ -433,10 +424,7 @@ function drawDrop(ctx, drop) {
   // No label here: world labels are placed by the budgeted pass in drawWorld.
 }
 
-/**
- * An in-world headline: thick ink outline and a hard drop shadow under the
- * fill, so a score word survives any arena plate or crowd it lands on.
- */
+/** An in-world headline: thick ink outline and a hard drop shadow under the fill */
 export function headline(ctx, str, x, y, size, color) {
   ctx.font = `900 ${size}px ${FONT}`;
   ctx.textAlign = 'center';
@@ -490,15 +478,10 @@ function eyes(ctx, x, y, spread, size, lookX, lookY) {
   }
 }
 
-/**
- * The Gloom motif, worn by every foe: a glowing ember seam across the body
- * and, on the armoured kinds, gear teeth around the rim. One repeated mark
- * makes five different silhouettes read as one invading family.
- */
+/** The Gloom motif, worn by every foe: a glowing ember seam across the body and */
 function drawEmberSeam(ctx, foe) {
   ctx.save();
-  // The seam glows: a wide ember halo under a hot core line, and the ember
-  // heart at its base burns with a halo of its own.
+    // The seam glows: a wide ember halo under a hot core line, and the ember heart at its base burns with
   ctx.strokeStyle = 'rgba(255, 122, 26, 0.4)';
   ctx.lineWidth = 7;
   ctx.beginPath();
@@ -524,8 +507,7 @@ function drawEmberSeam(ctx, foe) {
   ctx.restore();
 }
 
-/** Gear teeth around a round body: `count` two-tone blocks on its rim — a lit
- *  face toward the upper light, a dark root — so the rim reads as machined metal. */
+/** Gear teeth around a round body: `count` two-tone blocks on its rim */
 function drawGearRim(ctx, foe, count, reach) {
   ctx.save();
   for (let i = 0; i < count; i += 1) {
@@ -657,9 +639,7 @@ export function drawFoe(ctx, state, foe) {
     drawGearRim(ctx, foe, 12, 1.04);
     eyes(ctx, foe.x, foe.y - 4, 11, 5.4, lookX, lookY);
     drawEmberSeam(ctx, foe);
-    // Armour pips: what the judge counts to know it is armoured. They hold one fixed
-    // slot above the foe; the budgeted label pass anchors its pill clear of them.
-    // Whole pips are brass rivets now; spent ones are dark sockets.
+        // Armour pips: what the judge counts to know it is armoured. They hold one fixed slot above the foe
     const pipY = foe.y - foe.r - 14;
     for (let i = 0; i < foe.maxHp; i += 1) {
       const px = foe.x - foe.maxHp * 7 + i * 14;
@@ -696,8 +676,7 @@ export function drawFoe(ctx, state, foe) {
 }
 
 function drawMaw(ctx, state, foe) {
-  // Backlight: the boss carries its own weather — a deep plum-red aura that
-  // throws the body into silhouette-grade contrast against any plate.
+    // Backlight: the boss carries its own weather — a deep plum-red aura that throws the body into
   const aura = ctx.createRadialGradient(foe.x, foe.y, foe.r * 0.4, foe.x, foe.y, foe.r * 2.05);
   aura.addColorStop(0, 'rgba(74, 43, 92, 0.42)');
   aura.addColorStop(0.6, 'rgba(160, 40, 60, 0.2)');
@@ -706,9 +685,7 @@ function drawMaw(ctx, state, foe) {
   ctx.beginPath();
   ctx.arc(foe.x, foe.y, foe.r * 2.05, 0, Math.PI * 2);
   ctx.fill();
-  // Telegraph: the charge lane itself lights up — a tapered red-gradient
-  // swath from the Maw's mouth to the locked aim, pulsing as the ring fills,
-  // with the dashed centre line kept on top. Readable a full second early.
+    // Telegraph: the charge lane itself lights up — a tapered red-gradient swath from the Maw's mouth to
   if (foe.mode === 'telegraph') {
     const dx = foe.chargeX - foe.x;
     const dy = foe.chargeY - foe.y;
@@ -742,8 +719,7 @@ function drawMaw(ctx, state, foe) {
     ctx.arc(foe.x, foe.y, foe.r + 14, -Math.PI / 2, -Math.PI / 2 + (1 - foe.modeT / 0.9) * Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    // The warning rides over the Maw's head — but in the top band it slides left
-    // as far as it must to stay clear of the wave-intent card in the corner.
+        // The warning rides over the Maw's head — but in the top band it slides left as far as it must to
     const warnY = foe.y - foe.r - 44;
     let warnX = foe.x;
     if (warnY < 250) {
@@ -773,9 +749,7 @@ function drawMaw(ctx, state, foe) {
   ctx.lineWidth = 7;
   ctx.stroke();
   drawGearRim(ctx, foe, 14, 1.03);
-  // Breakable armour plates, worn across the crown: gradient brass with a
-  // rivet while whole, a cracked faint ghost once broken off. The count
-  // matches the intent card exactly.
+    // Breakable armour plates, worn across the crown: gradient brass with a rivet while whole
   if (foe.plates > 0) {
     const left = platesLeft(foe);
     for (let i = 0; i < foe.plates; i += 1) {
@@ -814,8 +788,7 @@ function drawMaw(ctx, state, foe) {
       ctx.restore();
     }
   }
-  // A ring of five pale eyes and the mouth the game is named for. Each eye
-  // glows on its own halo; the mouth is a lit grin over a dark gullet.
+    // A ring of five pale eyes and the mouth the game is named for. Each eye glows on its own halo
   for (let i = 0; i < 5; i += 1) {
     const a = -Math.PI / 2 + (i - 2) * 0.5 + Math.sin(state.time * 1.4 + i) * 0.05;
     const ex = foe.x + Math.cos(a) * foe.r * 0.55;
@@ -866,14 +839,26 @@ function drawMaw(ctx, state, foe) {
   }
   // The lantern rims the boss too — Wick's light on the hide's near edge.
   lanternRim(ctx, state, foe);
+    // What the Maw stole rides it: one ember orb per stolen ember, orbiting the hide
+  for (let i = 0; i < (foe.stolen || 0); i += 1) {
+    const a = state.time * 1.7 + (i / foe.stolen) * Math.PI * 2;
+    const ex = foe.x + Math.cos(a) * foe.r * 1.14;
+    const ey = foe.y + Math.sin(a) * foe.r * 1.14;
+    ctx.fillStyle = '#ff7a1a';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd76e';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // The Maw's name pill is placed by the budgeted pass in drawWorld, below it.
 }
 
 function drawPlayer(ctx, state) {
   const p = state.player;
-  // Director framing only: a staged scene may pose Wick larger (state.heroScale,
-  // set by shots.js for the cover). Live play never sets it, so the hero's
-  // in-game size — and every radius the sim uses — is untouched.
+    // Director framing only: a staged scene may pose Wick larger (state.heroScale
   const heroS = state.heroScale || 1;
   ctx.save();
   if (heroS !== 1) {
@@ -887,12 +872,10 @@ function drawPlayer(ctx, state) {
   }
   const gx = p.x + Math.cos(p.face) * 30;
   const gy = p.y + Math.sin(p.face) * 30;
-  // The lantern is a real light source now: it pools on the floor around
-  // Wick (flickering like a flame), and every foe rim in drawFoe is lit
-  // from this same point.
+    // The lantern is a real light source now: it pools on the floor around Wick (flickering like a
   castShadow(ctx, p.x, p.y + 26, 30, 10, 0.26);
   const flick = 1 + Math.sin(state.time * 12.7) * 0.03 + Math.sin(state.time * 29.3) * 0.02;
-  lightPool(ctx, gx, gy, 165 * flick, '255, 196, 64', 0.36);
+  lightPool(ctx, gx, gy, 165 * flick * lightScale(state), '255, 196, 64', 0.36);
   const glow = ctx.createRadialGradient(gx, gy, 2, gx, gy, 48);
   glow.addColorStop(0, 'rgba(255, 214, 110, 0.9)');
   glow.addColorStop(1, 'rgba(255, 176, 46, 0)');
@@ -900,8 +883,7 @@ function drawPlayer(ctx, state) {
   ctx.beginPath();
   ctx.arc(gx, gy, 48, 0, Math.PI * 2);
   ctx.fill();
-  // Wick is the brightest sprite on the field: a pale halo and a white dome
-  // over the charcoal body — the eye finds the hero before any Gloom.
+    // Wick is the brightest sprite on the field: a pale halo and a white dome over the charcoal body
   const halo = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 52);
   halo.addColorStop(0, 'rgba(255, 253, 244, 0.85)');
   halo.addColorStop(1, 'rgba(255, 253, 244, 0)');
@@ -927,8 +909,7 @@ function drawPlayer(ctx, state) {
   ctx.beginPath();
   ctx.arc(p.x, p.y + 18, 2.6, 0, Math.PI * 2);
   ctx.fill();
-  // The dome: glass over the flame Wick carries in his head — gradient
-  // glass, a specular streak, brass cage bars, and the flame itself.
+    // The dome: glass over the flame Wick carries in his head — gradient glass, a specular streak
   const dome = ctx.createRadialGradient(p.x - 5, p.y - 22, 3, p.x, p.y - 12, 18);
   dome.addColorStop(0, '#fffef9');
   dome.addColorStop(0.6, '#fdf6e0');
@@ -981,8 +962,7 @@ function drawPlayer(ctx, state) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-  // The lantern in hand: a brass cage with gradient faces, glass, and a
-  // flame tongue that leans with the aim.
+    // The lantern in hand: a brass cage with gradient faces, glass
   const cage = ctx.createLinearGradient(gx - 9, gy - 9, gx + 9, gy + 9);
   cage.addColorStop(0, '#e8bc62');
   cage.addColorStop(0.55, '#c9973f');
@@ -1026,8 +1006,7 @@ function drawPlayer(ctx, state) {
     ctx.arc(p.x + off, p.y + 25.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
-  // The carried scoop: one loose ember orb per ember in hand, riding in a
-  // loose arc behind Wick — the magazine is visible on the hero himself.
+    // The carried scoop: one loose ember orb per ember in hand, riding in a loose arc behind Wick
   const carried = state.scoop || 0;
   for (let i = 0; i < carried; i += 1) {
     const a = p.face + Math.PI + (i - (carried - 1) / 2) * 0.36;
@@ -1060,8 +1039,7 @@ function drawBullets(ctx, state) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(a);
-      // A fading teal wake behind the bolt, then the bolt itself: a lit
-      // capsule with a bright head — a pierce you can follow with your eye.
+            // A fading teal wake behind the bolt, then the bolt itself: a lit capsule with a bright head
       const wake = ctx.createLinearGradient(-44, 0, 0, 0);
       wake.addColorStop(0, 'rgba(14, 124, 134, 0)');
       wake.addColorStop(1, 'rgba(14, 124, 134, 0.4)');
@@ -1080,8 +1058,7 @@ function drawBullets(ctx, state) {
       ctx.fill();
       ctx.restore();
     } else {
-      // A flare pellet is a small sun: halo, hot body, white heart, and a
-      // short ember trail strung along its own velocity.
+            // A flare pellet is a small sun: halo, hot body, white heart
       for (const back of [0.014, 0.028]) {
         ctx.fillStyle = 'rgba(255, 122, 26, 0.22)';
         ctx.beginPath();
@@ -1100,12 +1077,7 @@ function drawBullets(ctx, state) {
   }
 }
 
-/**
- * The label budget: at most three world labels in any frame, granted in
- * fixed priority order (the Maw, a fresh power-up, then the heaviest
- * foes). Each label takes the slot above its actor, or below when above
- * would touch a HUD zone or a placed label; if neither is clear it waits.
- */
+/** The label budget: at most three world labels in any frame */
 const LABEL_BUDGET = 3;
 const LABEL_PRIORITY = { maw: 0, bulwark: 1, splitter: 2, darter: 4, mini: 5 };
 
@@ -1139,7 +1111,9 @@ function labelRequests(state) {
       prio: 3,
       str: drop.kind === 'scrap'
         ? 'SCRAP — REPAIR THE CORE OR OVERCHARGE THE THROW'
-        : `${POWERUPS[drop.kind].name} — ${POWERUPS[drop.kind].tag}`,
+        : drop.kind === 'ember'
+          ? 'EMBER — +1 SCOOP · NO CORE DRAW'
+          : `${POWERUPS[drop.kind].name} — ${POWERUPS[drop.kind].tag}`,
       above: { x: drop.x, y: drop.y - 34 },
       below: { x: drop.x, y: drop.y + 46 },
       pin: { x: drop.x, y: drop.y, r: 19 },
@@ -1208,12 +1182,7 @@ function drawLabels(ctx, state) {
   }
 }
 
-/**
- * The next inbound gate: foes not yet in the arena are off-screen threats,
- * so the rim gate they will use carries an arrow pointing in, the seconds
- * until they arrive, and the gate's distance from the Core. Only the next
- * gate is marked; one arrow reads.
- */
+/** The next inbound gate: foes not yet in the arena are off-screen threats */
 function drawGateMarker(ctx, state) {
   if (state.phase !== 'active' || state.over || state.spawnQueue.length === 0) return;
   const next = state.spawnQueue[0];
@@ -1234,9 +1203,7 @@ function drawGateMarker(ctx, state) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-  // The label steps inward from the gate, taking the first offset that keeps
-  // it clear of the HUD furniture — a priced threat is no use half-hidden
-  // behind a pill or a bar.
+    // The label steps inward from the gate, taking the first offset that keeps it clear of the HUD
   const zones = labelForbidden(state);
   const clear = (x, y) => !zones.some((z) => x - 58 < z.x + z.w && x + 58 > z.x && y - 10 < z.y + z.h && y + 10 > z.y);
   const px = -Math.sin(inward);
@@ -1270,12 +1237,7 @@ function drawFloaters(ctx, state) {
   }
 }
 
-/**
- * The one dominant headline: a staged scene (the director in shots.js)
- * may pose a single moment line over the fight — the frame's hierarchy
- * anchor, two to three times any floater's size. Live play never poses
- * one; the Surge and the banners speak for themselves there.
- */
+/** The one dominant headline: a staged scene (the director in shots.js) may pose a single moment line */
 function drawHeadline(ctx, state) {
   const h = state.headline;
   if (!h) return;
@@ -1298,8 +1260,7 @@ export function drawWorld(ctx, state) {
   drawPlayer(ctx, state);
   drawLabels(ctx, state);
   drawGateMarker(ctx, state);
-  // Particles over the actors, under the words: each spark is a halo with a
-  // hot heart, so a burst reads as light, not confetti.
+    // Particles over the actors, under the words: each spark is a halo with a hot heart
   for (const pt of state.particles) {
     const fade = Math.max(0, 1 - pt.age / pt.life);
     ctx.save();

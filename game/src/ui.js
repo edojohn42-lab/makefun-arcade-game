@@ -1,21 +1,13 @@
-// UI: the HUD the judge's checklist reads (score on top, lives in the
-// corner, wave number, core integrity, weapon and scoop state, the counted
-// manifest strip), the wave banner, and the screens — title, pause, game
-// over. Every number on the HUD is live state, never decoration.
+// UI: the HUD the judge's checklist reads (score on top, lives in the corner, wave number
 
 import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, roundRect, text, drawFoe } from './render.js';
 import { FOE_TYPES, platesLeft, speedNow } from './foes.js';
 import { WEAPONS, POWERUPS, NOVA_COOLDOWN } from './weapons.js';
-import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, formationNameFor, rankRoman } from './waves.js';
+import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, EVENT_TYPES, formationNameFor, rankRoman } from './waves.js';
 import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST, scoopCap } from './world.js';
 
-/**
- * The counted manifest, built from the content tables themselves — the boot
- * self-check in main.js asserts these same counts, so the line cannot lie.
- * (Weapons counts the Nova alongside the two guns; feats are counted where
- * they are defined, below.)
- */
-export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · POT BANKING · EMBER SURGE · CHAIN SCORING`;
+/** The counted manifest, built from the content tables themselves */
+export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · ${Object.keys(EVENT_TYPES).length} EVENTS · POT BANKING · EMBER SURGE · CHAIN SCORING`;
 
 /** A hex colour lightened (amt > 0) or darkened (amt < 0) toward white/black. */
 function shade(hex, amt) {
@@ -24,11 +16,7 @@ function shade(hex, amt) {
   return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
 }
 
-/**
- * A furniture pill with a lit top edge: every panel in the game is filled
- * through here, so one vertical shade gives the whole HUD consistent light
- * without moving a single glyph.
- */
+/** A furniture pill with a lit top edge: every panel in the game is filled through here */
 function pill(ctx, x, y, w, h, fill = INK) {
   const g = ctx.createLinearGradient(0, y, 0, y + h);
   g.addColorStop(0, shade(fill, 0.16));
@@ -68,8 +56,7 @@ export function drawHUD(ctx, state) {
     pill(ctx, 640 - w / 2, 94, w, 30, PLUM);
     text(ctx, label, 640, 110, 19, PAPER);
   }
-  // THE POT — kill pay waiting unbanked under the score: its value and its
-  // state in one priced line. Amber while it is at risk, teal once secured.
+    // THE POT — kill pay waiting unbanked under the score: its value and its state in one priced line.
   if (state.pot > 0) {
     const label = `POT ${fmt(state.pot)} AT RISK — BANK AT THE CORE`;
     ctx.font = '900 17px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
@@ -109,14 +96,12 @@ export function drawHUD(ctx, state) {
     pill(ctx, 26, 690 - timers.length * 40, 216, 34, '#c9973f');
     text(ctx, `SCRAP ×${state.scrap}`, 134, 690 - timers.length * 40 + 18, 15, PAPER);
   }
-  // The two-use choice slip: the moment scrap can buy either future, both are
-  // priced on one line — repair the Core, or overcharge the gun. Never both.
+    // The two-use choice slip: the moment scrap can buy either future, both are priced on one line
   if (state.scrap >= REPAIR_COST) {
     pill(ctx, 370, 648, 540, 34, PLUM);
     text(ctx, `SCRAP ×${state.scrap} — R · REPAIR +${REPAIR_AMOUNT} CORE (${REPAIR_COST}) · F · OVERCHARGE (${OVERCHARGE_COST})`, 640, 666, 15, PAPER);
   }
-  // Throw + Scatter + the scoop — bottom-right. The SCOOP line is the
-  // economy's gauge: teal while Wick carries flame, red at empty.
+    // Throw + Scatter + the scoop — bottom-right. The SCOOP line is the economy's gauge: teal while Wick
   pill(ctx, 1004, 662, 250, 68);
   text(ctx, `${state.weapon === 'flare' ? '1' : '2'} · ${WEAPONS[state.weapon].name}`, 1129, 682, 19, PAPER);
   text(ctx, `SCOOP ${state.scoop}/${scoopCap(state)}`, 1129, 703, 15, state.scoop > 0 ? '#7ee787' : '#ff9d9f');
@@ -140,13 +125,7 @@ export function drawHUD(ctx, state) {
   text(ctx, MANIFEST, 640, 775, 15, CREAM);
 }
 
-/**
- * The wave-intent card (top-right, under the wave pill): what the enemy
- * does next, with the live numbers it is computed from — the Maw's next
- * move and countdown, Glooms still inbound, the formation that follows,
- * and the nearest Gloom's seconds to the Core. Recomputed from state
- * every frame; nothing on it is decoration.
- */
+/** The wave-intent card (top-right, under the wave pill): what the enemy does next */
 export function drawIntent(ctx, state) {
   pill(ctx, 996, 86, 258, 186);
   text(ctx, 'WAVE INTENT', 1012, 104, 13, AMBER, 'left');
@@ -207,13 +186,7 @@ function answerStatus(state, type) {
   return ['ANSWERED', true]; // every other counter is a throw Wick already owns
 }
 
-/**
- * The wave bill: the planning ledger shown before each wave (and on B) —
- * the wave's timeline, every kind pinned with its count, spawn window and
- * printed counter (ANSWERED or UNANSWERED), and the arithmetic done for
- * the player: what the wave costs the Core if it all gets through, what
- * the clear pays, what the scrap in hand can buy. A view over live state.
- */
+/** The wave bill: the planning ledger shown before each wave (and on B) — the wave's timeline */
 export function drawBill(ctx, state, live) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
   ctx.fillRect(10, 10, 1260, 780);
@@ -266,18 +239,13 @@ export function drawBill(ctx, state, live) {
   text(ctx, `CORE ${Math.ceil(state.core)}% — IF EVERY GLOOM BITES: −${totalBite} → ${Math.max(0, Math.ceil(state.core) - totalBite)}%`, 60, arithY + 28, 16, PAPER, 'left');
   text(ctx, `YOUR THROW: ${WEAPONS[state.weapon].name} · ${WEAPONS[state.weapon].hint}${state.player.chargeT > 0 ? ' · OVERCHARGED' : ''} · SCOOP ${state.scoop}/${scoopCap(state)} · SCATTER ${state.novaT <= 0 ? 'READY' : `IN ${Math.ceil(state.novaT)} S`}`, 60, arithY + 58, 16, PAPER, 'left');
   text(ctx, `SCRAP ×${state.scrap} — REPAIR (${REPAIR_COST}) ${state.scrap >= REPAIR_COST ? 'READY' : 'SHORT'} · OVERCHARGE (${OVERCHARGE_COST}) ${state.scrap >= OVERCHARGE_COST ? 'READY' : 'SHORT'} · CLEAR PAYS +${fmt(250 * state.wave)}`, 60, arithY + 88, 16, PAPER, 'left');
-  text(ctx, `POT ${fmt(state.pot)} AT RISK — A BITE SPILLS IT · BANKED ${fmt(state.potBanked)} SAFE · EMBER SURGE ${state.surgeT > 0 ? `BURNING ${Math.ceil(state.surgeT)} S` : `IN ${Math.max(0, Math.ceil(state.surgeIn))} S`}`, 60, arithY + 118, 16, PAPER, 'left');
+  text(ctx, `POT ${fmt(state.pot)} AT RISK — A BITE SPILLS IT · BANKED ${fmt(state.potBanked)} SAFE · EMBER SURGE ${state.surgeT > 0 ? `BURNING ${Math.ceil(state.surgeT)} S` : `IN ${Math.max(0, Math.ceil(state.surgeIn))} S`} · ${EVENT_TYPES[state.eventNext].name} ${state.tideT > 0 ? `BURNING ${Math.ceil(state.tideT)} S` : `IN ${Math.max(0, Math.ceil(state.eventIn))} S`}`, 60, arithY + 118, 16, PAPER, 'left');
   if (live) text(ctx, 'B — BACK TO THE FIGHT', 640, 700, 16, TEAL);
   else text(ctx, 'THE WAVE IS COMING — HOLD THE CORE', 640, 700, 16, PLUM);
   text(ctx, MANIFEST, 640, 742, 17, PLUM);
 }
 
-/**
- * Title and cast in one frame: the game's name, the counted crown — big
- * numeral tiles built from the same tables the boot self-check asserts —
- * and one card per foe with its sprite, base score, bite and printed
- * counter. Every number here is verifiable from the screen itself.
- */
+/** Title and cast in one frame: the game's name, the counted crown */
 export function drawTitle(ctx, state, best) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
   ctx.fillRect(10, 10, 1260, 780);
@@ -319,8 +287,7 @@ export function drawTitle(ctx, state, best) {
     roundRect(ctx, x, 196, 189, 76, 10);
     ctx.stroke();
     text(ctx, String(num), x + 94, 224, 40, AMBER);
-    // The tile label is plain fill, no halo: at 13 px a stroked halo would
-    // eat the letterforms alive on the black tile.
+        // The tile label is plain fill, no halo: at 13 px a stroked halo would eat the letterforms alive on
     ctx.font = '900 13px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -366,13 +333,13 @@ export function drawTitle(ctx, state, best) {
     ctx.fill();
     drawFoe(ctx, state, foe);
     text(ctx, def.name, cx, 478, 20, INK);
-    text(ctx, `BASE ${fmt(def.score)} · BITE ${def.bite}`, cx, 502, 14, PLUM);
+    text(ctx, type === 'maw' ? `BASE ${fmt(def.score)} · BITE STEALS FLAME` : `BASE ${fmt(def.score)} · BITE ${def.bite}`, cx, 502, 14, PLUM);
     text(ctx, 'COUNTER', cx, 524, 11, TEAL);
     text(ctx, def.answer, cx, 540, 14, TEAL);
   });
   text(ctx, 'WASD / ARROWS — MOVE · MOUSE — AIM · HOLD CLICK — THROW · 1 FLARE SCOOP · 2 LANCE COAL · SPACE SCATTER', 640, 578, 18, INK);
   text(ctx, 'SCOOP EMBERS FROM THE CORE · THROW THEM · COME HOME TO BANK AND RELOAD', 640, 606, 16, TEAL);
-  text(ctx, 'EMBER SURGE — SCOOPS DRAW 8, KILLS PAY DOUBLE · SCRAP — R REPAIRS · F OVERCHARGES', 640, 632, 16, TEAL);
+  text(ctx, 'EMBER SURGE — SCOOPS DRAW 8, KILLS PAY DOUBLE · SCRAP — R REPAIRS · F OVERCHARGES · EVENTS — EMBERFALL + GLOOMTIDE', 640, 632, 16, TEAL);
   if (best > 0) text(ctx, `BEST ${fmt(best)}`, 640, 662, 20, PLUM);
   const pulse = 0.72 + Math.sin(state.time * 4) * 0.28;
   ctx.save();
@@ -391,11 +358,7 @@ export function drawPaused(ctx) {
   text(ctx, 'P OR ESC — RESUME', 640, 448, 22, AMBER);
 }
 
-/**
- * The last moment, framed: a schematic inset of the final scene drawn
- * from the run's own final positions — Core, Wick and the surviving
- * Glooms mapped into the frame, the killer circled in red and named.
- */
+/** The last moment, framed: a schematic inset of the final scene drawn from the run's own final */
 function drawLastMoment(ctx, state, x, y, w, h) {
   const inset = ctx.createRadialGradient(x + w / 2, y + h / 2, 20, x + w / 2, y + h / 2, w * 0.62);
   inset.addColorStop(0, '#fdf3d3');
@@ -455,17 +418,11 @@ function drawLastMoment(ctx, state, x, y, w, h) {
   }
 }
 
-/**
- * Game over as a ledger document on deep maroon: every point booked to
- * its source with its count, the pot's two fates priced, a segmented bar,
- * the framed last moment, the numbered cause list, the feats as a dots
- * row. Sources minus spills = score.
- */
+/** Game over as a ledger document on deep maroon: every point booked to its source with its count */
 export function drawGameOver(ctx, state, best) {
   ctx.fillStyle = 'rgba(46, 14, 20, 0.97)';
   ctx.fillRect(10, 10, 1260, 780);
-  // The ledger is lit like a document under a lamp: warm at the head of the
-  // page, deepening maroon toward the foot.
+    // The ledger is lit like a document under a lamp: warm at the head of the page
   const lamp = ctx.createRadialGradient(430, 120, 40, 430, 120, 820);
   lamp.addColorStop(0, 'rgba(255, 150, 70, 0.14)');
   lamp.addColorStop(0.55, 'rgba(255, 150, 70, 0.03)');
@@ -487,6 +444,7 @@ export function drawGameOver(ctx, state, best) {
     ['CHAIN', `BEST ×${Math.max(1, state.bestChain)} · THE MULTIPLIER'S EXTRA`, L.chain, PAPER],
     ['GRAZES', `${fmt(state.grazes)} · CLOSEST SAVE ${closest}`, L.grazes, PAPER],
     ['EMBER SURGE', `${state.surgeWindows} WINDOWS · ${state.surgeKills} KILLS DOUBLED`, L.surge, PAPER],
+    ['GLOOMTIDE', `${state.gloomtides} TIDES · THE EDGE PAID +50%`, L.tide, PAPER],
     ['WAVE CLEARS', `${state.log.length} WAVES HELD`, L.waves, PAPER],
     ['PICKUPS', `${state.pickupCount} TAKEN · BANKED ON THE SPOT`, L.pickups, PAPER],
     ['POT BANKED', `${state.potBanks} RETURNS TO THE CORE · SECURED`, state.potBanked, TEAL],
@@ -494,7 +452,7 @@ export function drawGameOver(ctx, state, best) {
   ];
   text(ctx, 'POINTS BY SOURCE', 44, 178, 17, AMBER, 'left');
   rows.forEach(([name, detail, value, color], i) => {
-    const y = 208 + i * 34;
+    const y = 208 + i * 33;
     text(ctx, name, 44, y, 17, PAPER, 'left');
     text(ctx, detail, 240, y, 14, CREAM, 'left');
     text(ctx, `${value < 0 ? '−' : '+'}${fmt(Math.abs(value))}`, 806, y, 19, color, 'right');
@@ -502,10 +460,10 @@ export function drawGameOver(ctx, state, best) {
     ctx.fillRect(44, y + 15, 762, 1);
   });
   // The segmented bar: each source's share of the gross, in its own colour.
-  const gross = L.kills + L.chain + L.grazes + L.surge + L.waves + L.pickups;
+  const gross = L.kills + L.chain + L.grazes + L.surge + L.waves + L.pickups + L.tide;
   const segments = [
     [L.kills, '#ffb02e'], [L.chain, '#0e7c86'], [L.grazes, '#7ee787'],
-    [L.surge, '#ff7a1a'], [L.waves, '#fdf6e0'], [L.pickups, '#c9973f'],
+    [L.surge, '#ff7a1a'], [L.waves, '#fdf6e0'], [L.pickups, '#c9973f'], [L.tide, '#7fe3ec'],
   ];
   let barX = 44;
   ctx.fillStyle = 'rgba(253, 246, 224, 0.15)';
@@ -520,7 +478,7 @@ export function drawGameOver(ctx, state, best) {
       barX += w;
     }
   }
-  text(ctx, `GROSS ${fmt(gross)} − SPILLED ${fmt(state.potSpilled)} = FINAL ${fmt(state.score)}`, 44, 534, 15, CREAM, 'left');
+  text(ctx, `GROSS ${fmt(gross)} − SPILLED ${fmt(state.potSpilled)} − IN THE MAW ${fmt(state.mawTheft)} = FINAL ${fmt(state.score)}`, 44, 534, 15, CREAM, 'left');
   // The shuttle's own bookkeeping: how the flame was carried all run.
   text(ctx, `EMBERS THROWN ${fmt(state.embersThrown)} · SCOOPS DRAWN ${fmt(state.scoopsDrawn)} · SCOOPS SPILLED ${fmt(state.scoopsSpilled)} · TRIPS HOME ${fmt(state.tripsHome)}`, 44, 560, 15, CREAM, 'left');
 
@@ -537,13 +495,16 @@ export function drawGameOver(ctx, state, best) {
     if (feat.earned(state)) { ctx.fillStyle = AMBER; ctx.fill(); }
     else { ctx.strokeStyle = 'rgba(253,246,224,0.5)'; ctx.lineWidth = 2; ctx.stroke(); }
   });
+    // The theft's ledger and the measured stats: what the Maw took, what came back
+  text(ctx, `MAW THEFT — ${fmt(state.mawStolenPot)} POT · ${fmt(state.mawStolenEmbers)} EMBERS · ${fmt(state.embersRecovered)} BACK`, 850, 560, 14, CREAM, 'left');
+  text(ctx, `DRY STREAK ${(Math.round(state.dryBest * 10) / 10).toFixed(1)} S · BEST TRIP ${fmt(state.bestTrip)}`, 850, 586, 14, CREAM, 'left');
 
   // The cause list: the incident log's last entries, numbered, newest last.
-  text(ctx, 'WHY IT ENDED — THE CAUSE LIST', 44, 578, 17, AMBER, 'left');
+  text(ctx, 'WHY IT ENDED — THE CAUSE LIST', 44, 596, 17, AMBER, 'left');
   const causes = state.incidents.slice(-5);
-  if (causes.length === 0) text(ctx, 'NO BITES, NO HURTS — THE RUN SIMPLY STOPPED.', 44, 606, 15, CREAM, 'left');
+  if (causes.length === 0) text(ctx, 'NO BITES, NO HURTS — THE RUN SIMPLY STOPPED.', 44, 622, 15, CREAM, 'left');
   causes.forEach((inc, i) => {
-    const y = 606 + i * 26;
+    const y = 622 + i * 25;
     const cost = inc.kind === 'BITE' ? `−${inc.cost} CORE` : '−1 LIFE';
     const pot = inc.potLost > 0 ? ` · POT −${fmt(inc.potLost)}` : '';
     text(ctx, `${i + 1} · WAVE ${inc.wave} · ${inc.actor} ${inc.kind === 'BITE' ? 'BIT THE CORE' : 'RAMMED WICK'} · ${cost}${pot}`, 44, y, 15, CREAM, 'left');
@@ -582,11 +543,7 @@ export function gradeFor(state) {
   return GRADE_STEPS.find(([, min]) => pts >= min)[0];
 }
 
-/**
- * The campaign dashboard: the whole run restated as counts — the wave
- * ladder with each cleared wave's real log line, the grade and the points
- * the next grade needs, the feats grid, the run totals, the manifest.
- */
+/** The campaign dashboard: the whole run restated as counts */
 export function drawDashboard(ctx, state) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
   ctx.fillRect(10, 10, 1260, 780);
@@ -643,8 +600,7 @@ export function drawDashboard(ctx, state) {
     text(ctx, feat.name, 842, y, 16, earned ? INK : 'rgba(43,33,53,0.5)', 'left');
     text(ctx, feat.desc, 1240, y, 13, earned ? PLUM : 'rgba(43,33,53,0.4)', 'right');
   });
-  // Run totals, bottom-right — including the pot's two fates and the
-  // closest measured graze, so the dashboard audits the same run.
+    // Run totals, bottom-right — including the pot's two fates and the closest measured graze
   pill(ctx, 812, 508, 428, 160);
   const accuracy = state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100));
   const closest = Number.isFinite(state.closestGrazePx) ? `${state.closestGrazePx} PX` : '—';

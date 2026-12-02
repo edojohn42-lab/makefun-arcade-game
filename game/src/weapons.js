@@ -1,8 +1,4 @@
-// Weapons: Wick's two throws and the Scatter, and the three power-ups
-// foes drop. Wick owns no gun — every projectile is an ember drawn from
-// the Core, and `cost` is what a throw takes from the scoop: Flare sprays
-// 3 pellets (1 ember); the Lance Coal pierces its line (2 embers); the
-// Scatter throws the whole scoop radially. Lens doubles damage numbers.
+// Weapons: Wick's two throws and the Scatter, and the three power-ups foes drop. Wick owns no gun
 
 export const WEAPONS = {
   flare: { name: 'FLARE SCOOP', hint: 'SPRAY THE SWARM · 1 EMBER', rate: 0.14, speed: 740, life: 0.55, cost: 1 },
@@ -24,11 +20,7 @@ export function damageNow(state, base) {
   return state.player.lensT > 0 ? base * 2 : base;
 }
 
-/**
- * Throw toward the aim point; the caller passes its cooldown through
- * state.fireT. The gate lives here too: a throw the scoop cannot pay
- * for never leaves Wick's hand.
- */
+/** Throw toward the aim point; the caller passes its cooldown through state.fireT. */
 export function fireWeapon(state, aim) {
   const p = state.player;
   const gun = WEAPONS[state.weapon];
@@ -63,10 +55,7 @@ export function fireWeapon(state, aim) {
   return gun.rate * (charged ? 0.55 : 1);
 }
 
-/**
- * Scatter: throw the ENTIRE remaining scoop radially. Empty-handed it
- * does nothing and says so; the blast is whatever Wick was carrying.
- */
+/** Scatter: throw the ENTIRE remaining scoop radially. Empty-handed it does nothing and says so */
 export function fireScatter(state, fx) {
   if (state.novaT > 0) return false;
   const p = state.player;
@@ -90,10 +79,7 @@ export function fireScatter(state, fx) {
   return true;
 }
 
-/**
- * Advance bullets: move, expire, and report each foe struck through fx.hitFoe (the
- * world owns death and scoring). A bullet dies on its first hit unless it pierces.
- */
+/** Advance bullets: move, expire, and report each foe struck through fx.hitFoe (the world owns death */
 export function updateBullets(state, dt, fx) {
   const kept = [];
   for (const b of state.bullets) {
@@ -119,11 +105,13 @@ export function updateBullets(state, dt, fx) {
 
 /** Drop a power-up at (x, y): kind is rolled by the world, motion is a short drift. */
 export function spawnDrop(state, kind, x, y, angle) {
-  state.drops.push({
+  const drop = {
     kind, x, y,
     vx: Math.cos(angle) * 40, vy: Math.sin(angle) * 40,
     life: 9, labelT: 2.6,
-  });
+  };
+  state.drops.push(drop);
+  return drop;
 }
 
 /** Advance drops: drift, settle, expire; report a pickup when Wick reaches one. */

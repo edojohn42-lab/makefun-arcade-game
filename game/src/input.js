@@ -1,7 +1,4 @@
-// Input: the keyboard and mouse state the world reads each step. Keys are
-// a set of held codes; one-shot actions (confirm, pause, restart, weapon
-// switch, Scatter) are a bitmask the loop drains once per frame, so a
-// press is never lost between frames and never fires twice.
+// Input: the keyboard and mouse state the world reads each step. Keys are a set of held codes
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
@@ -35,10 +32,7 @@ const ACTION_KEYS = {
   KeyF: ACTION_OVERCHARGE,
 };
 
-/**
- * Attach listeners to the canvas and window; return the reader the loop polls.
- * `toWorld` converts a client (CSS pixel) point into the game's 1280×800 coordinates.
- */
+/** Attach listeners to the canvas and window; return the reader the loop polls. */
 export function createInput(canvas, toWorld) {
   const held = new Set();
   let actions = 0;

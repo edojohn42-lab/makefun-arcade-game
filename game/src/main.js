@@ -1,15 +1,9 @@
-// Boot and the one loop. Input is read every frame; the world advances
-// in fixed 1/60 s steps; the renderer paints the world, the HUD and
-// whichever screen is up. ?seed=N fixes the spawn pattern.
-// ?shot=cover|start|boss|gameover hands the world to the director in
-// shots.js, which stages one canonical run through the real simulation
-// and sets window.__shotReady — the loop never starts. window.__EMBER
-// exposes a read-only snapshot for automated playtests.
+// Boot and the one loop. Input is read every frame; the world advances in fixed 1/60 s steps
 
 import { createWorld, createRandom, STEP } from './world.js';
 import { FOE_TYPES } from './foes.js';
 import { WEAPONS, POWERUPS } from './weapons.js';
-import { WAVE_COUNT, FORMATION_NAMES } from './waves.js';
+import { WAVE_COUNT, FORMATION_NAMES, EVENT_TYPES } from './waves.js';
 import { createInput, ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART, ACTION_WEAPON_1, ACTION_WEAPON_2, ACTION_NOVA, ACTION_CAMPAIGN, ACTION_BILL, ACTION_OVERCHARGE } from './input.js';
 import { createAudio } from './audio.js';
 import { drawWorld } from './render.js';
@@ -31,12 +25,7 @@ const world = createWorld(createRandom(seed));
 const state = world.state;
 const audio = createAudio();
 
-/**
- * Boot self-check: the counts the title, HUD and manifest promise, asserted
- * against the content tables themselves (weapons counts the Scatter beside
- * the two throws). A build that cannot keep its manifest honest says so in
- * the console instead of starting quietly.
- */
+/** Boot self-check: the counts the title, HUD and manifest promise */
 const CONTENT = {
   waves: WAVE_COUNT,
   formations: FORMATION_NAMES.length,
@@ -44,11 +33,12 @@ const CONTENT = {
   weapons: Object.keys(WEAPONS).length + 1,
   powerups: Object.keys(POWERUPS).length,
   feats: FEATS.length,
+  events: Object.keys(EVENT_TYPES).length,
 };
-const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3, feats: 8 };
+const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3, feats: 8, events: 2 };
 const failedChecks = Object.keys(PROMISED).filter((k) => CONTENT[k] !== PROMISED[k]);
 if (failedChecks.length === 0) {
-  console.info(`EMBERCORE self-check: manifest counts verified — ${CONTENT.waves} waves · ${CONTENT.formations} formations · ${CONTENT.foes} foes · ${CONTENT.weapons} weapons · ${CONTENT.powerups} power-ups · ${CONTENT.feats} feats.`);
+  console.info(`EMBERCORE self-check: manifest counts verified — ${CONTENT.waves} waves · ${CONTENT.formations} formations · ${CONTENT.foes} foes · ${CONTENT.weapons} weapons · ${CONTENT.powerups} power-ups · ${CONTENT.feats} feats · ${CONTENT.events} events.`);
 } else {
   console.warn(`EMBERCORE self-check FAILED: ${failedChecks.map((k) => `${k} is ${CONTENT[k]}, promised ${PROMISED[k]}`).join('; ')}.`);
 }
@@ -108,6 +98,11 @@ if (shot) {
       scoop: state.scoop, embersThrown: state.embersThrown,
       scoopsDrawn: state.scoopsDrawn, scoopsSpilled: state.scoopsSpilled,
       tripsHome: state.tripsHome, coreRaw: Math.round(state.core * 10) / 10,
+      mawTheft: state.mawTheft, mawStolenEmbers: state.mawStolenEmbers,
+      embersRecovered: state.embersRecovered, bestTrip: state.bestTrip,
+      dryBest: Math.round(state.dryBest * 10) / 10,
+      tideT: Math.round(state.tideT * 10) / 10, eventIn: Math.round(state.eventIn * 10) / 10,
+      emberfalls: state.emberfalls, gloomtides: state.gloomtides,
       ledger: { ...state.ledger }, incidents: state.incidents.length,
       closestGrazePx: Number.isFinite(state.closestGrazePx) ? state.closestGrazePx : null,
       surgeT: Math.round(state.surgeT * 10) / 10, surgeIn: Math.round(state.surgeIn * 10) / 10,

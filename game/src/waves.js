@@ -1,7 +1,4 @@
-// Waves: the twelve scripted waves and the six named formations they are
-// built from. A wave is a spawn schedule — { at, type, angle } events, `at`
-// in seconds from the wave's start, `angle` the rim point the foe walks in
-// from. Formations are angle patterns. Wave 13 onward is OVERTIME.
+// Waves: the twelve scripted waves and the six named formations they are built from.
 
 export const FORMATION_NAMES = ['CROSSFIRE', 'PINWHEEL', 'PINCER', 'SPIRAL', 'SPLIT RAIN', 'MAW ESCORT'];
 
@@ -10,6 +7,12 @@ const WAVE_FORMATIONS = [0, 1, 2, 3, 4, 4, 1, 0, 2, 5, 4, 3];
 
 /** How many scripted waves the campaign promises (overtime runs past it). */
 export const WAVE_COUNT = WAVE_FORMATIONS.length;
+
+/** The two mid-run events the world clock deals (see world.js's event clock): each is announced five */
+export const EVENT_TYPES = {
+  emberfall: { name: 'EMBERFALL', tag: 'LOOSE EMBERS RAIN — SCOOP THEM FREE' },
+  gloomtide: { name: 'GLOOMTIDE', tag: 'THE EDGE PAYS +50% FOR 10 S' },
+};
 
 /** The formation index wave `n` fights under — scripted, then the overtime cycle. */
 export function formationIndexFor(n) {
@@ -24,11 +27,7 @@ export function formationNameFor(n) {
 /** Waves that bring the boss, and the Maw's hit points in each. */
 export const BOSS_WAVES = { 5: 40, 10: 70 };
 
-/**
- * The Maw's rematch ladder: every return raises its rank and adds breakable
- * armour plates. Rank and plates are derived from the boss wave itself, so
- * the intent card, the renderer and the self-check all read one truth.
- */
+/** The Maw's rematch ladder: every return raises its rank and adds breakable armour plates. */
 export function bossProfileFor(n) {
   const scriptedHp = BOSS_WAVES[n];
   const overtimeHp = n > 12 && n % 5 === 0 ? 70 + (n - 10) * 4 : 0;
@@ -87,10 +86,7 @@ function formationAngle(formation, index, total, rng) {
   }
 }
 
-/**
- * Build wave `n` (1-based): { formation, bossHp, bossRank, bossPlates, events }.
- * The boss itself is not an event — the world raises it when bossHp > 0.
- */
+/** Build wave `n` (1-based): { formation, bossHp, bossRank, bossPlates, events }. */
 export function buildWave(n, rng) {
   const scripted = n <= 12;
   const formation = formationIndexFor(n);
@@ -100,8 +96,7 @@ export function buildWave(n, rng) {
     ? WAVE_MIXES[n - 1]
     : [['darter', 10], ['splitter', 6], ['bulwark', 4], ['mini', 8]];
   const scale = scripted ? 1 : 1 + (n - 12) * 0.12;
-  // Interleave the mix round-robin so a wave opens mixed instead of emptying one
-  // type at a time: one of each listed type in turn until every queue is drained.
+    // Interleave the mix round-robin so a wave opens mixed instead of emptying one type at a time: one of
   const queues = mix.map(([type, count]) => ({ type, left: Math.round(count * scale) }));
   const flat = [];
   let remaining = queues.reduce((sum, q) => sum + q.left, 0);

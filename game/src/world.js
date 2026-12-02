@@ -1,11 +1,4 @@
-// World: EMBERCORE's state and rules. One state object holds the whole
-// run and step() advances it in fixed 1/60 s steps. Scoring lives here:
-// base × CHAIN, doubled in an EMBER SURGE; a kill near the Core is a
-// measured GRAZE. Kill pay accrues in the POT — at risk until Wick carries
-// it home to bank; a bite spills it. Wick's ammunition is the EMBER
-// ECONOMY (the SCOOP constants): he throws embers drawn from the Core he
-// defends. Every point is booked into the ledger, every bite or hurt into
-// the incident log, so the game-over screen is an audit.
+// World: EMBERCORE's state and rules. One state object holds the whole run and step() advances it in
 
 import { buildWave, formationNameFor } from './waves.js';
 import { createFoe, updateFoe, platesLeft, FOE_TYPES } from './foes.js';
@@ -21,20 +14,10 @@ export const CORE_R = 36;
 /** A kill inside this radius of the Core counts as a graze. */
 export const GRAZE_R = 178;
 
-/**
- * The pot: kill pay waits unbanked until Wick stands at the Core. The
- * radius is the cradle plus a body's width — home is a real trip into
- * the danger ring, and (v4) the same trip reloads the scoop.
- */
+/** The pot: kill pay waits unbanked until Wick stands at the Core. */
 export const BANK_R = 84;
 
-/**
- * THE EMBER ECONOMY: Wick carries no gun and no ammunition of his own. He
- * scoops embers from the Core — the flame he defends is his magazine —
- * and throws them. A full draw costs the Core SCOOP_DRAW_COST integrity:
- * the defence budget and the ammo budget are one number. In a Surge a
- * scoop draws wider. Wave clears rekindle the Core.
- */
+/** THE EMBER ECONOMY: Wick carries no gun and no ammunition of his own. */
 export const SCOOP_CAP = 6;
 export const SCOOP_SURGE_CAP = 8;
 export const SCOOP_DRAW_COST = 2;
@@ -45,11 +28,18 @@ export function scoopCap(state) {
   return state.surgeT > 0 ? SCOOP_SURGE_CAP : SCOOP_CAP;
 }
 
-/**
- * EMBER SURGE — the world's own hot window, on a timer no one buys: the
- * Glooms hasten and every kill pays double while it burns. First window at
- * 18 s, then one every 28 s, eight seconds each.
- */
+/** THE MAW'S BITE: the Maw never walks into the Core like a Gloom */
+export const MAW_BITE = 8;
+
+/** THE EVENT CLOCK: two telegraphed mid-run events on the world's own schedule — first at 40 s */
+export const EVENT_FIRST_AT = 40;
+export const EVENT_EVERY = 45;
+export const FALL_EMBERS = 7;
+export const TIDE_SECONDS = 10;
+export const TIDE_SPAWN_EVERY = 1.25;
+const TIDE_CYCLE = ['mini', 'splitter', 'mini', 'darter'];
+
+/** EMBER SURGE — the world's own hot window, on a timer no one buys: the Glooms hasten and every kill */
 export const SURGE_FIRST_AT = 18;
 export const SURGE_EVERY = 28;
 export const SURGE_SECONDS = 8;
@@ -60,10 +50,7 @@ const PLAYER_R = 20;
 const PLAYER_SPEED = 268;
 const MAX_LIVES = 5;
 
-/**
- * Scrap: the two-use resource every wreck can drop. It repairs the Core
- * or overcharges the throw — never both (see ui.js's scrap slip).
- */
+/** Scrap: the two-use resource every wreck can drop. It repairs the Core or overcharges the throw */
 export const REPAIR_COST = 3;
 export const REPAIR_AMOUNT = 12;
 export const OVERCHARGE_COST = 4;
@@ -88,26 +75,27 @@ export function createWorld(rng) {
     score: 0, lives: 3, core: 100, chain: 0, bestChain: 0,
     kills: 0, grazes: 0, shotsFired: 0, shotsHit: 0, mawKills: 0,
     scrap: 0, stopT: 0,
-    // The pot and its bookkeeping: unbanked kill pay, what Wick has secured,
-    // what bites have spilled, and the closest graze's measured margin.
+        // The pot and its bookkeeping: unbanked kill pay, what Wick has secured, what bites have spilled
     pot: 0, potBanked: 0, potSpilled: 0, potBanks: 0, potPeak: 0,
     closestGrazePx: Infinity, pickupCount: 0,
-    // The ember economy: embers in Wick's hands right now, and the run's
-    // shuttle bookkeeping — thrown, drawn, spilled, and trips home. Wick
-    // starts with a full scoop, fresh from the cradle.
+        // The ember economy: embers in Wick's hands right now, and the run's shuttle bookkeeping — thrown
     scoop: SCOOP_CAP, atHome: false,
     embersThrown: 0, scoopsDrawn: 0, scoopsSpilled: 0, tripsHome: 0,
-    // The score ledger: every point booked to the source that produced it.
-    // Final score = kills + chain + grazes + surge + waves + pickups − spilled.
-    ledger: { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0 },
+        // The Maw's theft, in the run's own books: pot still riding the Maw (out of the score until it is won
+    mawTheft: 0, mawStolenPot: 0, mawStolenEmbers: 0, embersRecovered: 0,
+        // The event clock: seconds to the next event, which one it is
+    eventIn: EVENT_FIRST_AT, eventNext: 'emberfall', eventAnnounced: false,
+    tideT: 0, tideSpawnT: 0, tideCount: 0, emberfalls: 0, gloomtides: 0,
+        // Measured play: the longest stretch at an empty scoop under fire, and the richest single trip home.
+    dryT: 0, dryBest: 0, bestTrip: 0,
+        // The score ledger: every point booked to the source that produced it.
+    ledger: { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0, tide: 0 },
     // Ember Surge state: countdown to the next window, seconds left in this one.
     surgeIn: SURGE_FIRST_AT, surgeT: 0, surgeWindows: 0, surgeKills: 0,
-    // The incident log: every Core bite and every hurt, in order, with the
-    // wave, the actor and what it cost. The game-over cause list reads this.
+        // The incident log: every Core bite and every hurt, in order, with the wave
     incidents: [],
     killer: null,
-    // The campaign ledger: one entry per cleared wave, written at the clear.
-    // The campaign screen is a view over this log, never a separate record.
+        // The campaign ledger: one entry per cleared wave, written at the clear.
     log: [],
     wave: 0, phase: 'banner', phaseT: 0, spawnT: 0,
     formation: '', nextFormation: '', bossHp: 0,
@@ -129,9 +117,7 @@ export function createWorld(rng) {
   function cue(name) { state.cues.push(name); }
 
   function addFloater(x, y, text, color, size = 22) {
-    // Spread the stack: a floater whose line would cross a fresh
-    // neighbour's steps down one line per conflict — a staircase of
-    // words, never a tangled pile. Widths are estimated from the string.
+        // Spread the stack: a floater whose line would cross a fresh neighbour's steps down one line per
     const half = (text.length * size * 0.34) / 2;
     let yy = y;
     for (let step = 0; step < 9; step += 1) {
@@ -147,14 +133,9 @@ export function createWorld(rng) {
     if (state.floaters.length > 40) state.floaters.shift();
   }
 
-  /**
-   * The one event→words mapper: every piece of feedback — score, damage,
-   * pickups, itemised costs, denials — is worded here in a single
-   * vocabulary, so nothing ever happens silently.
-   */
+  /** The one event→words mapper: every piece of feedback — score, damage, pickups, itemised costs */
   function say(kind, x, y, data = {}) {
-    // Colour discipline, one role per colour: amber speaks score, teal speaks
-    // counters and information, red speaks danger, green speaks repair.
+        // Colour discipline, one role per colour: amber speaks score, teal speaks counters and information
     const words = {
       kill: () => [`+${data.points.toLocaleString('en-US')}`, '#ffb02e', data.big ? 40 : 24],
       formula: () => [data.text, '#0e7c86', 18],
@@ -181,6 +162,13 @@ export function createWorld(rng) {
       potspill: () => [`POT SPILLED −${data.amount.toLocaleString('en-US')}`, '#e5484d', 24],
       surge: () => ['EMBER SURGE — KILLS PAY DOUBLE', '#ffb02e', 30],
       plate: () => [`PLATE BROKE · ${data.left} OF ${data.of} LEFT`, '#0e7c86', 21],
+      mawsteal: () => [data.pot > 0 ? `MAW STOLE ${data.n} EMBERS · POT −${data.pot.toLocaleString('en-US')}` : `MAW STOLE ${data.n} EMBERS`, '#e5484d', 26],
+      mawback: () => [`+${data.amount.toLocaleString('en-US')} BACK FROM THE MAW — BANK IT`, '#0e7c86', 22],
+      ember: () => ['+1 EMBER · NO CORE DRAW', '#0e7c86', 18],
+      fallsoon: () => ['EMBERFALL IN 5 · SCOOP THE FALLEN', '#0e7c86', 22],
+      tidesoon: () => ['GLOOMTIDE IN 5 · THE EDGE PAYS +50%', '#e5484d', 22],
+      fall: () => ['EMBERFALL — SCOOP THE FALLEN', '#0e7c86', 26],
+      tide: () => ['GLOOMTIDE — THE EDGE PAYS +50%', '#ffb02e', 26],
     }[kind];
     if (words) {
       const [text, color, size] = words();
@@ -221,7 +209,40 @@ export function createWorld(rng) {
     cue('gameover');
   }
 
+  /** The Maw's bite is a theft, not a spill: what it takes leaves the score exactly like a spill */
+  function mawTheft(foe) {
+    state.core = Math.max(0, state.core - MAW_BITE);
+    const stolenPot = state.pot;
+    if (stolenPot > 0) {
+      state.score = Math.max(0, state.score - stolenPot);
+      state.pot = 0;
+      foe.stolenPot = (foe.stolenPot || 0) + stolenPot;
+      state.mawTheft += stolenPot;
+      state.mawStolenPot += stolenPot;
+    }
+    const stolenEmbers = state.scoop;
+    if (stolenEmbers > 0) {
+      foe.stolen = (foe.stolen || 0) + stolenEmbers;
+      state.mawStolenEmbers += stolenEmbers;
+      state.scoop = 0;
+    }
+    if (stolenPot > 0 || stolenEmbers > 0) {
+      say('mawsteal', foe.x, foe.y - foe.r - 12, { n: stolenEmbers, pot: stolenPot });
+    }
+    if (state.chain > 0) say('chainLost', CORE_X, CORE_Y - 64);
+    state.chain = 0;
+    say('bite', CORE_X + 52, CORE_Y + 10, { bite: MAW_BITE });
+    recordIncident('BITE', foe, MAW_BITE, stolenPot);
+    state.killer = { type: foe.type, x: foe.x, y: foe.y, action: 'BIT THE CORE' };
+    state.shake = Math.max(state.shake, 9);
+    state.flashT = 0.25;
+    state.stopT = Math.max(state.stopT, 0.06); // hit-stop: the theft lands in the body
+    cue('corehit');
+    if (state.core <= 0) gameOver('THE CORE WENT DARK', 'The Maw reached the flame and fed on it.');
+  }
+
   function biteCore(foe) {
+    if (foe.type === 'maw') { mawTheft(foe); return; }
     const bite = FOE_TYPES[foe.type].bite;
     state.core = Math.max(0, state.core - bite);
     // The bite spills the whole unbanked pot: greed's price, charged at once.
@@ -256,8 +277,7 @@ export function createWorld(rng) {
       state.killer = { type: actorType, x: p.x, y: p.y, action: 'RAMMED WICK' };
     }
     state.announce = `${why}. ${state.lives} ${state.lives === 1 ? 'life' : 'lives'} left.`;
-    // A hit while carrying spills the scoop: loose sparks, a ledger
-    // line, and the trip home becomes a reload run too.
+        // A hit while carrying spills the scoop: loose sparks, a ledger line
     if (state.scoop > 0) {
       say('scoopspill', p.x, p.y - 66, { n: state.scoop });
       burst(p.x, p.y, '#ffb02e', Math.min(18, 6 + state.scoop), 240);
@@ -278,8 +298,7 @@ export function createWorld(rng) {
     const def = FOE_TYPES[foe.type];
     const distCore = Math.hypot(foe.x - CORE_X, foe.y - CORE_Y);
     const graze = distCore < GRAZE_R;
-    // The graze is measured, not binary: pixels the foe had left before its
-    // bite would have landed. The run remembers its closest save.
+        // The graze is measured, not binary: pixels the foe had left before its bite would have landed.
     const marginPx = Math.max(0, Math.round(distCore - CORE_R - foe.r * 0.55));
     let grazePay = 0;
     if (graze) {
@@ -292,8 +311,7 @@ export function createWorld(rng) {
     const mult = Math.min(9, Math.max(1, state.chain));
     const inSurge = state.surgeT > 0;
     if (inSurge) state.surgeKills += 1;
-    // Book the pay by source, then print the arithmetic on the big floaters:
-    // base, the chain's extra, the Surge's extra, and the graze's flat 25.
+        // Book the pay by source, then print the arithmetic on the big floaters: base, the chain's extra
     const basePay = def.score;
     const chainPay = def.score * (mult - 1);
     const surgePay = inSurge ? def.score * mult * (SURGE_PAY - 1) : 0;
@@ -304,12 +322,18 @@ export function createWorld(rng) {
     state.ledger.grazes += grazePay;
     state.score += points;
     state.pot += points;
+        // A tide kill pays half again on top of its own arithmetic
+    const tidePay = foe.tide ? Math.round(points * 0.5) : 0;
+    if (tidePay > 0) {
+      state.ledger.tide += tidePay;
+      state.score += tidePay;
+      state.pot += tidePay;
+    }
     state.potPeak = Math.max(state.potPeak, state.pot);
-    say('kill', foe.x, foe.y - foe.r - 6, { points, big: foe.type === 'maw' });
-    // The arithmetic prints on the kills that carry it: the boss, the
-    // armoured, anything a Surge doubled, and any single pay of 500+.
-    if (foe.type === 'maw' || foe.type === 'bulwark' || inSurge || points >= 500) {
-      const formula = `${basePay} × CHAIN ${mult}${inSurge ? ` × SURGE ${SURGE_PAY}` : ''}${graze ? ' + GRAZE 25' : ''} = ${points.toLocaleString('en-US')}`;
+    say('kill', foe.x, foe.y - foe.r - 6, { points: points + tidePay, big: foe.type === 'maw' });
+        // The arithmetic prints on the kills that carry it: the boss, the armoured, anything a Surge doubled
+    if (foe.type === 'maw' || foe.type === 'bulwark' || inSurge || foe.tide || points >= 500) {
+      const formula = `${basePay} × CHAIN ${mult}${inSurge ? ` × SURGE ${SURGE_PAY}` : ''}${graze ? ' + GRAZE 25' : ''} = ${points.toLocaleString('en-US')}${tidePay > 0 ? ` + TIDE ${tidePay.toLocaleString('en-US')}` : ''}`;
       say('formula', foe.x, foe.y - foe.r - 30, { text: formula });
     }
     if (graze) say('graze', foe.x, foe.y + 16, { text: `GRAZE +25 · ${marginPx} PX` });
@@ -330,12 +354,26 @@ export function createWorld(rng) {
       state.stopT = Math.max(state.stopT, 0.12); // hit-stop: the boss dying is heavy
       say('bosskill', CORE_X, 210);
       cue('bosskill');
+            // Everything the Maw stole comes back out of the corpse: the pot returns to the pot (unbanked
+      if (foe.stolenPot > 0) {
+        state.score += foe.stolenPot;
+        state.pot += foe.stolenPot;
+        state.mawTheft -= foe.stolenPot;
+        say('mawback', foe.x, foe.y + foe.r + 18, { amount: foe.stolenPot });
+        foe.stolenPot = 0;
+      }
+      if (foe.stolen > 0) {
+        for (let i = 0; i < foe.stolen; i += 1) {
+          const drop = spawnDrop(state, 'ember', foe.x, foe.y, (i / foe.stolen) * Math.PI * 2);
+          drop.maw = true;
+        }
+        foe.stolen = 0;
+      }
     } else {
       if (foe.type === 'bulwark') state.stopT = Math.max(state.stopT, 0.05); // hit-stop
       cue('kill');
     }
-    // Drops: the Maw sheds three scrap; other wrecks drop a power-up roughly one
-    // kill in nine (Hearts only while a life is missing), else scrap one in three.
+        // Drops: the Maw sheds three scrap; other wrecks drop a power-up roughly one kill in nine (Hearts
     if (foe.type === 'maw') {
       for (const off of [-32, 0, 32]) {
         spawnDrop(state, 'scrap', foe.x + off, foe.y + (off === 0 ? 16 : -10), rng() * Math.PI * 2);
@@ -371,6 +409,20 @@ export function createWorld(rng) {
 
   function pickup(drop) {
     const p = state.player;
+    if (drop.kind === 'ember') {
+            // A loose ember — fallen from the sky or burst out of the Maw
+      if (drop.maw) state.embersRecovered += 1;
+      if (state.scoop < scoopCap(state)) {
+        if (state.scoop <= 0) say('ember', p.x, p.y - 40);
+        state.scoop += 1;
+      } else {
+        state.score += 25;
+        state.ledger.pickups += 25;
+        state.pickupCount += 1;
+      }
+      cue('pickup');
+      return;
+    }
     if (drop.kind === 'scrap') {
       state.scrap += 1;
       say('scrap', p.x, p.y - 40);
@@ -450,11 +502,7 @@ export function createWorld(rng) {
     });
   }
 
-  /**
-   * Bank the pot: when Wick stands at the Core, every unbanked point is
-   * secured. Banking moves no score — the points were already counted; it
-   * moves their risk. A bite can only spill what is still waiting here.
-   */
+  /** Bank the pot: when Wick stands at the Core, every unbanked point is secured. */
   function bankPot() {
     if (state.pot <= 0) return;
     const p = state.player;
@@ -463,15 +511,12 @@ export function createWorld(rng) {
     state.pot = 0;
     state.potBanked += amount;
     state.potBanks += 1;
+    state.bestTrip = Math.max(state.bestTrip, amount);
     say('banked', CORE_X, CORE_Y - 84, { amount });
     cue('pickup');
   }
 
-  /**
-   * Draw a fresh scoop at the cradle: refill to capacity, charge the Core
-   * pro-rated to what was drawn — floored so a draw can gutter the flame
-   * to 1 but never kill it (bites do that). The price prints at the Core.
-   */
+  /** Draw a fresh scoop at the cradle: refill to capacity, charge the Core pro-rated to what was drawn */
   function scoopRefill() {
     const cap = scoopCap(state);
     if (state.scoop >= cap) return;
@@ -501,6 +546,63 @@ export function createWorld(rng) {
       state.surgeWindows += 1;
       say('surge', CORE_X, 196, {});
       cue('charge');
+    }
+  }
+
+  /** One tide Gloom over the top rim: the cycle walks a line across the north. */
+  function spawnTideFoe() {
+    const type = TIDE_CYCLE[state.tideCount % TIDE_CYCLE.length];
+    const slot = (state.tideCount % 5) - 2;
+    state.tideCount += 1;
+    const foe = createFoe(state, type, -Math.PI / 2 + slot * 0.22);
+    foe.tide = true;
+    if (!state.seenTypes[type]) { foe.labelT = 2.8; state.seenTypes[type] = true; }
+    state.foes.push(foe);
+  }
+
+  /** Fire the event the clock has been counting down to, and re-arm it. */
+  function fireEvent() {
+    const kind = state.eventNext;
+    state.eventNext = kind === 'emberfall' ? 'gloomtide' : 'emberfall';
+    state.eventIn = EVENT_EVERY;
+    state.eventAnnounced = false;
+    if (kind === 'emberfall') {
+      state.emberfalls += 1;
+      for (let i = 0; i < FALL_EMBERS; i += 1) {
+        const a = rng() * Math.PI * 2;
+        const d = 60 + rng() * 200;
+        const drop = spawnDrop(state, 'ember', CORE_X + Math.cos(a) * d, CORE_Y + Math.sin(a) * d * 0.72, rng() * Math.PI * 2);
+        drop.labelT = 1.6;
+      }
+      say('fall', CORE_X, 150, {});
+      cue('pickup');
+    } else {
+      state.gloomtides += 1;
+      state.tideT = TIDE_SECONDS;
+      state.tideSpawnT = 0;
+      say('tide', CORE_X, 150, {});
+      cue('telegraph');
+    }
+  }
+
+  /** Advance the event clock: the five-second warning prints once, the event fires on zero */
+  function tickEvents(dt) {
+    if (state.tideT > 0) {
+      state.tideT = Math.max(0, state.tideT - dt);
+      state.tideSpawnT -= dt;
+      if (state.tideT > 0 && state.tideSpawnT <= 0) {
+        state.tideSpawnT = TIDE_SPAWN_EVERY;
+        spawnTideFoe();
+      }
+    }
+    if (state.eventIn > 0) {
+      state.eventIn -= dt;
+      if (!state.eventAnnounced && state.eventIn <= 5) {
+        state.eventAnnounced = true;
+        say(state.eventNext === 'emberfall' ? 'fallsoon' : 'tidesoon', CORE_X, 150, {});
+        cue('telegraph');
+      }
+      if (state.eventIn <= 0) fireEvent();
     }
   }
 
@@ -540,13 +642,17 @@ export function createWorld(rng) {
       closestGrazePx: Infinity, pickupCount: 0,
       scoop: SCOOP_CAP, atHome: false,
       embersThrown: 0, scoopsDrawn: 0, scoopsSpilled: 0, tripsHome: 0,
+      mawTheft: 0, mawStolenPot: 0, mawStolenEmbers: 0, embersRecovered: 0,
+      eventIn: EVENT_FIRST_AT, eventNext: 'emberfall', eventAnnounced: false,
+      tideT: 0, tideSpawnT: 0, tideCount: 0, emberfalls: 0, gloomtides: 0,
+      dryT: 0, dryBest: 0, bestTrip: 0,
       surgeIn: SURGE_FIRST_AT, surgeT: 0, surgeWindows: 0, surgeKills: 0,
       killer: null,
       fireT: 0, novaT: 0, novaFxT: 0, shake: 0, flashT: 0,
       over: false, overReason: '', overDetail: '', lastHurt: '',
       weapon: 'flare', banner: null,
     });
-    state.ledger = { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0 };
+    state.ledger = { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0, tide: 0 };
     state.incidents = [];
     state.log = [];
     state.player = { x: CORE_X, y: 580, r: PLAYER_R, face: -Math.PI / 2, invulnT: 0, oilT: 0, lensT: 0, chargeT: 0 };
@@ -563,8 +669,7 @@ export function createWorld(rng) {
   /** Advance the run one fixed step. `ctl`: { move, aim, firing, nova } from input. */
   function step(dt, ctl) {
     if (state.over) return;
-    // Hit-stop: a heavy event (a bite, a Nova, the Maw dying) holds the whole
-    // world for a few hundredths of a second. The step is spent, not simulated.
+        // Hit-stop: a heavy event (a bite, a Nova, the Maw dying) holds the whole world for a few hundredths
     if (state.stopT > 0) { state.stopT = Math.max(0, state.stopT - dt); return; }
     state.time += dt;
     const p = state.player;
@@ -585,10 +690,7 @@ export function createWorld(rng) {
     p.x = Math.min(1240, Math.max(40, p.x + ctl.move.x * speed * dt));
     p.y = Math.min(748, Math.max(104, p.y + ctl.move.y * speed * dt));
 
-    // Standing at the Core banks the pot; ENTERING it draws the next
-    // scoop — the trip home is both verbs at once, and arrivals count
-    // once. The draw is an arrival event, not a tap: camping at the
-    // cradle with a spent scoop still means stepping out and back in.
+        // Standing at the Core banks the pot; ENTERING it draws the next scoop
     const home = Math.hypot(p.x - CORE_X, p.y - CORE_Y) <= BANK_R;
     const arrived = home && !state.atHome;
     if (arrived) state.tripsHome += 1;
@@ -596,11 +698,9 @@ export function createWorld(rng) {
     bankPot();
     if (arrived) scoopRefill();
     tickSurge(dt);
+    tickEvents(dt);
 
-    // Throws. THE FIRE GATE hangs on one condition — the scoop: with
-    // embers in hand a click throws, empty-handed nothing fires (the
-    // Scatter still prints EMPTY — GO HOME). Capacity Infinity = the
-    // gate never closes = v3.1 again (the amputation organ, SEED.md).
+        // Throws. THE FIRE GATE hangs on one condition — the scoop: with embers in hand a click throws
     state.fireT = Math.max(0, state.fireT - dt);
     if (ctl.firing && state.fireT <= 0 && state.scoop > 0) {
       state.fireT = fireWeapon(state, ctl.aim);
@@ -681,6 +781,12 @@ export function createWorld(rng) {
       }
     }
     state.foes = alive;
+
+        // The dry streak: seconds spent empty-handed with Glooms still up — the run remembers its longest
+    if (state.scoop <= 0 && alive.length > 0) {
+      state.dryT += dt;
+      state.dryBest = Math.max(state.dryBest, state.dryT);
+    } else state.dryT = 0;
 
     // Floaters and particles age out.
     for (const f of state.floaters) { f.age += dt; f.y -= 34 * dt; }

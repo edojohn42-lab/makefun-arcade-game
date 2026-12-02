@@ -1,13 +1,6 @@
-// Foes: the five Glooms — what each one is (the table), how it walks in
-// from the rim, and how it behaves. Every foe converges on the Ember Core;
-// reaching it costs the Core the foe's `bite`. The Maw is the exception:
-// it holds a ring around the Core, calls Minis, and hunts Wick himself
-// with a telegraphed charge.
+// Foes: the five Glooms — what each one is (the table), how it walks in from the rim
 
-/**
- * The five Glooms. `answer` is the counter each foe carries on its label and on
- * the wave bill, in plain words — a telegraph that teaches how to beat it.
- */
+/** The five Glooms. `answer` is the counter each foe carries on its label and on the wave bill */
 export const FOE_TYPES = {
   mini:     { name: 'MINI',     tag: 'SLOW · FRAGILE',        r: 17,  hp: 1,  speed: 62,  bite: 3,  score: 50,  answer: 'ANY THROW ANSWERS' },
   darter:   { name: 'DARTER',   tag: 'FAST · WEAVES',         r: 24,  hp: 1,  speed: 132, bite: 5,  score: 100, answer: 'FLARE FAN CATCHES IT' },
@@ -40,8 +33,11 @@ export function createFoe(state, type, angle, hp) {
     phase: angle * 7 % (Math.PI * 2), // wobble offset, from the spawn angle: deterministic
     labelT: 0,
     flashT: 0,
-    // Maw-only behaviour state. Rank and plates are set by the world from
-    // waves.js's rematch ladder when the boss is raised.
+        // Tide flag (a Gloomtide Gloom pays +50%) and the Maw's stolen cargo: embers and pot it is carrying
+    tide: false,
+    stolen: 0,
+    stolenPot: 0,
+        // Maw-only behaviour state. Rank and plates are set by the world from waves.js's rematch ladder when
     mode: 'stalk',
     modeT: 0,
     chargeX: 0,
@@ -74,10 +70,7 @@ function stepToward(state, foe, dt, tx, ty, speed) {
   return dist;
 }
 
-/**
- * Advance one foe. `fx` is the world's effect surface: biteCore(foe), hurtPlayer(why),
- * spawnMini(x, y), cue(name). Returns false when the foe leaves play (it bit the Core).
- */
+/** Advance one foe. `fx` is the world's effect surface: biteCore(foe), hurtPlayer(why), spawnMini(x */
 export function updateFoe(state, foe, dt, fx) {
   const def = FOE_TYPES[foe.type];
   foe.flashT = Math.max(0, foe.flashT - dt);
@@ -148,7 +141,12 @@ function updateMaw(state, foe, dt, fx, distCore) {
       if (before > foe.r * 0.8 && after <= foe.r * 0.8 + p.r) fx.hurtPlayer('THE MAW RAN YOU DOWN', foe.type);
       foe.x = Math.min(1210, Math.max(70, foe.x));
       foe.y = Math.min(716, Math.max(120, foe.y));
-      if (foe.modeT <= 0) { foe.mode = 'recover'; foe.modeT = 0.9; }
+            // A charge Wick dodges from the cradle can carry the Maw into the Core itself
+      if (Math.hypot(state.coreX - foe.x, state.coreY - foe.y) < state.coreR + foe.r * 0.55) {
+        fx.biteCore(foe);
+        foe.mode = 'recover';
+        foe.modeT = 1.6;
+      } else if (foe.modeT <= 0) { foe.mode = 'recover'; foe.modeT = 0.9; }
       break;
     }
     default: { // recover
