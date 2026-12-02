@@ -4,7 +4,7 @@
 // every actor reads at a glance, and at the judge's 768 px the silhouettes still hold.
 // Screens and HUD live in ui.js; this file never draws text larger than a foe label.
 
-import { FOE_TYPES, rimPoint } from './foes.js';
+import { FOE_TYPES, platesLeft, rimPoint } from './foes.js';
 import { POWERUPS } from './weapons.js';
 import { GRAZE_R, REPAIR_COST } from './world.js';
 
@@ -18,7 +18,8 @@ export const TEAL = '#0e7c86';
 export const GREEN = '#3d9970';
 export const PLUM = '#4a2b5c';
 
-const FONT = '"DejaVu Sans", "Arial Black", sans-serif';
+/** One heavy condensed display stack for every word the game prints. */
+export const FONT = '"Arial Narrow", "Liberation Sans Narrow", "DejaVu Sans Condensed", "Arial Black", sans-serif';
 
 export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -42,17 +43,35 @@ export function text(ctx, str, x, y, size, color = INK, align = 'center', weight
   ctx.fillText(str, x, y);
 }
 
+/**
+ * The arena plates: the floor's hue shifts by wave band — gold day, teal
+ * dusk, luminous deep blue — while every UI panel stays cream and ink, so
+ * the HUD reads identically in every band. No plate ever goes black.
+ */
+const ARENA_PLATES = [
+  { inner: '#fff3cf', mid: '#f9ecca', edge: '#f3e2bc', dot: 'rgba(74, 43, 92, 0.10)', ring: 'rgba(14, 124, 134, 0.75)', caption: 'rgba(14, 124, 134, 0.85)' },
+  { inner: '#e6f7ec', mid: '#bfe6d2', edge: '#8fc9b4', dot: 'rgba(14, 90, 86, 0.14)', ring: 'rgba(10, 92, 102, 0.8)', caption: '#0a5c66' },
+  { inner: '#cfe2ff', mid: '#8fb2e8', edge: '#4a74b8', dot: 'rgba(253, 246, 224, 0.22)', ring: 'rgba(191, 243, 247, 0.9)', caption: '#1d2f52' },
+];
+
+function plateFor(state) {
+  if (state.wave >= 9) return ARENA_PLATES[2];
+  if (state.wave >= 5) return ARENA_PLATES[1];
+  return ARENA_PLATES[0];
+}
+
 function drawArena(ctx, state) {
-  ctx.fillStyle = CREAM;
+  const plate = plateFor(state);
+  ctx.fillStyle = plate.edge;
   ctx.fillRect(0, 0, 1280, 800);
   const glow = ctx.createRadialGradient(state.coreX, state.coreY, 40, state.coreX, state.coreY, 430);
-  glow.addColorStop(0, '#fff3cf');
-  glow.addColorStop(0.55, '#f9ecca');
-  glow.addColorStop(1, '#f3e2bc');
+  glow.addColorStop(0, plate.inner);
+  glow.addColorStop(0.55, plate.mid);
+  glow.addColorStop(1, plate.edge);
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 1280, 800);
   // Dotted survey grid, quiet under the action.
-  ctx.fillStyle = 'rgba(74, 43, 92, 0.10)';
+  ctx.fillStyle = plate.dot;
   for (let x = 64; x < 1280; x += 64) {
     for (let y = 128; y < 800; y += 64) {
       ctx.beginPath();
@@ -60,16 +79,21 @@ function drawArena(ctx, state) {
       ctx.fill();
     }
   }
+  // Ember Surge tints the whole plate hot while it burns.
+  if (state.surgeT > 0) {
+    ctx.fillStyle = 'rgba(255, 122, 26, 0.10)';
+    ctx.fillRect(0, 0, 1280, 800);
+  }
   // The graze ring: kills inside it pay the chain. Dashed so it reads as a rule, not a wall.
   ctx.save();
-  ctx.strokeStyle = 'rgba(14, 124, 134, 0.5)';
+  ctx.strokeStyle = plate.ring;
   ctx.lineWidth = 3;
   ctx.setLineDash([14, 12]);
   ctx.beginPath();
   ctx.arc(state.coreX, state.coreY, GRAZE_R, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
-  text(ctx, 'GRAZE RING', state.coreX, state.coreY + GRAZE_R + 16, 14, 'rgba(14,124,134,0.75)');
+  text(ctx, 'GRAZE RING', state.coreX, state.coreY + GRAZE_R + 16, 14, plate.caption);
   // Frame: ink border with a brass inner line.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 10;
@@ -167,6 +191,28 @@ function drawDrop(ctx, drop) {
   // No label here: world labels are placed by the budgeted pass in drawWorld.
 }
 
+/**
+ * An in-world headline: thick ink outline and a hard drop shadow under the
+ * fill, so a score word survives any arena plate or crowd it lands on.
+ */
+export function headline(ctx, str, x, y, size, color) {
+  ctx.font = `900 ${size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.shadowColor = 'rgba(23, 16, 31, 0.55)';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 4;
+  ctx.lineWidth = Math.max(5, size / 3.4);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  ctx.strokeText(str, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
 /** A dark name pill with cream text, centred above (x, y); the label every actor gets. */
 export function label(ctx, x, y, str, accent = INK) {
   ctx.font = `900 17px ${FONT}`;
@@ -199,6 +245,40 @@ function eyes(ctx, x, y, spread, size, lookX, lookY) {
   }
 }
 
+/**
+ * The Gloom motif, worn by every foe: a glowing ember seam across the body
+ * and, on the armoured kinds, gear teeth around the rim. One repeated mark
+ * makes five different silhouettes read as one invading family.
+ */
+function drawEmberSeam(ctx, foe) {
+  ctx.save();
+  ctx.strokeStyle = EMBER;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(foe.x, foe.y, foe.r * 0.62, Math.PI * 0.25, Math.PI * 0.75);
+  ctx.stroke();
+  ctx.fillStyle = AMBER;
+  ctx.beginPath();
+  ctx.arc(foe.x, foe.y + foe.r * 0.52, Math.max(2.5, foe.r * 0.1), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Gear teeth around a round body: `count` brass-dark blocks on its rim. */
+function drawGearRim(ctx, foe, count, reach) {
+  ctx.save();
+  ctx.fillStyle = '#17101f';
+  for (let i = 0; i < count; i += 1) {
+    const a = (i / count) * Math.PI * 2 + foe.phase * 0.2;
+    ctx.save();
+    ctx.translate(foe.x + Math.cos(a) * foe.r * reach, foe.y + Math.sin(a) * foe.r * reach);
+    ctx.rotate(a);
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /** One foe, fully drawn. Exported so the title screen can line up the cast. */
 export function drawFoe(ctx, state, foe) {
   const lookX = (state.coreX - foe.x) / 300;
@@ -213,6 +293,7 @@ export function drawFoe(ctx, state, foe) {
     ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
     ctx.fill();
     eyes(ctx, foe.x, foe.y - 2, 6, 3.6, lookX, lookY);
+    drawEmberSeam(ctx, foe);
   } else if (foe.type === 'darter') {
     const a = Math.atan2(state.coreY - foe.y, state.coreX - foe.x);
     ctx.translate(foe.x, foe.y);
@@ -226,6 +307,7 @@ export function drawFoe(ctx, state, foe) {
     ctx.rotate(-a);
     ctx.translate(-foe.x, -foe.y);
     eyes(ctx, foe.x + lookX * 8, foe.y + lookY * 8, 7, 4, lookX, lookY);
+    drawEmberSeam(ctx, foe);
   } else if (foe.type === 'splitter') {
     for (const [ox, oy, orad] of [[-20, 10, 24], [20, 12, 22], [0, -16, 26]]) {
       ctx.beginPath();
@@ -235,8 +317,8 @@ export function drawFoe(ctx, state, foe) {
     ctx.beginPath();
     ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 233, 168, 0.5)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = EMBER; // the Splitter's cracks are its ember seams
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(foe.x - 16, foe.y - 20);
     ctx.lineTo(foe.x - 4, foe.y + 2);
@@ -257,7 +339,9 @@ export function drawFoe(ctx, state, foe) {
     ctx.strokeStyle = '#c9973f';
     ctx.lineWidth = 6;
     ctx.stroke();
+    drawGearRim(ctx, foe, 12, 1.04);
     eyes(ctx, foe.x, foe.y - 4, 11, 5.4, lookX, lookY);
+    drawEmberSeam(ctx, foe);
     // Armour pips: what the judge counts to know it is armoured. They hold one fixed
     // slot above the foe; the budgeted label pass anchors its pill clear of them.
     const pipY = foe.y - foe.r - 14;
@@ -309,7 +393,7 @@ function drawMaw(ctx, state, foe) {
       const half = ctx.measureText('IT CHARGES — MOVE!').width / 2;
       warnX = Math.min(warnX, 1280 - half - 292);
     }
-    text(ctx, 'IT CHARGES — MOVE!', warnX, warnY, 22, RED);
+    headline(ctx, 'IT CHARGES — MOVE!', warnX, warnY, 22, RED);
   }
   if (foe.mode === 'charge') {
     ctx.save();
@@ -329,6 +413,24 @@ function drawMaw(ctx, state, foe) {
   ctx.strokeStyle = PLUM;
   ctx.lineWidth = 7;
   ctx.stroke();
+  drawGearRim(ctx, foe, 14, 1.03);
+  // Breakable armour plates, worn across the crown: brass while whole, a
+  // faint ghost once broken off. The count matches the intent card exactly.
+  if (foe.plates > 0) {
+    const left = platesLeft(foe);
+    for (let i = 0; i < foe.plates; i += 1) {
+      const a = Math.PI * (1.12 + (i / Math.max(1, foe.plates - 1)) * 0.76);
+      const px = foe.x + Math.cos(a) * foe.r * 0.94;
+      const py = foe.y + Math.sin(a) * foe.r * 0.94;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillStyle = i < left ? '#c9973f' : 'rgba(253, 246, 224, 0.28)';
+      roundRect(ctx, -13, -6, 26, 12, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
   // A ring of five pale eyes and the mouth the game is named for.
   for (let i = 0; i < 5; i += 1) {
     const a = -Math.PI / 2 + (i - 2) * 0.5 + Math.sin(state.time * 1.4 + i) * 0.05;
@@ -379,13 +481,28 @@ function drawPlayer(ctx, state) {
   ctx.beginPath();
   ctx.arc(gx, gy, 46, 0, Math.PI * 2);
   ctx.fill();
-  // Wick: a charcoal lantern-bot — domed head, brass cage, teal scarf.
+  // Wick is the brightest sprite on the field: a pale halo and a white dome
+  // over the charcoal body — the eye finds the hero before any Gloom.
+  const halo = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 52);
+  halo.addColorStop(0, 'rgba(255, 253, 244, 0.85)');
+  halo.addColorStop(1, 'rgba(255, 253, 244, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 52, 0, Math.PI * 2);
+  ctx.fill();
+  // Wick: a lantern-bot — white domed head, brass cage, teal scarf.
   ctx.fillStyle = INK;
   roundRect(ctx, p.x - 20, p.y - 7, 40, 30, 10);
   ctx.fill();
+  ctx.fillStyle = '#fffdf4';
   ctx.beginPath();
   ctx.arc(p.x, p.y - 14, 16, Math.PI, 0);
   ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 14, 16, Math.PI, 0);
+  ctx.stroke();
   ctx.fillStyle = TEAL;
   ctx.fillRect(p.x - 20, p.y + 2, 40, 7);
   ctx.fillStyle = '#c9973f';
@@ -489,7 +606,9 @@ function labelRequests(state) {
 function labelForbidden(state) {
   const zones = [
     { x: 0, y: 0, w: 1280, h: 86 }, // lives / score / wave strip
-    { x: 990, y: 80, w: 270, h: 148 }, // wave-intent card
+    { x: 420, y: 88, w: 440, h: 40 }, // chain pill
+    { x: 320, y: 124, w: 640, h: 42 }, // pot pill
+    { x: 990, y: 80, w: 270, h: 176 }, // wave-intent card
     { x: 340, y: 676, w: 600, h: 56 }, // core bar
     { x: 996, y: 660, w: 262, h: 78 }, // weapon pill
     { x: 16, y: 636, w: 240, h: 104 }, // power-up timers
@@ -498,7 +617,7 @@ function labelForbidden(state) {
   if (state.scrap >= REPAIR_COST) zones.push({ x: 360, y: 640, w: 560, h: 48 }); // scrap choice slip
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   if (maw) {
-    zones.push({ x: 420, y: 120, w: 440, h: 56 }); // boss bar
+    zones.push({ x: 420, y: 156, w: 440, h: 58 }); // boss bar
     if (maw.mode === 'telegraph') {
       // The charge warning printed over the Maw's head is text too — keep it clear.
       zones.push({ x: maw.x - 170, y: maw.y - maw.r - 62, w: 340, h: 36 });
@@ -568,7 +687,10 @@ function drawGateMarker(ctx, state) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-  text(ctx, `IN ${Math.ceil(wait)} S · ${dist} PX`, gate.x + Math.cos(inward) * 58, gate.y + Math.sin(inward) * 58, 13, RED);
+  // The label steps inward from the gate, clamped clear of the top HUD strip.
+  const lx = Math.min(1210, Math.max(70, gate.x + Math.cos(inward) * 58));
+  const ly = Math.min(736, Math.max(104, gate.y + Math.sin(inward) * 58));
+  text(ctx, `IN ${Math.ceil(wait)} S · ${dist} PX`, lx, ly, 13, RED);
 }
 
 function drawFloaters(ctx, state) {
@@ -576,7 +698,8 @@ function drawFloaters(ctx, state) {
     const fade = f.age < f.life * 0.7 ? 1 : 1 - (f.age - f.life * 0.7) / (f.life * 0.3);
     ctx.save();
     ctx.globalAlpha = Math.max(0, fade);
-    text(ctx, f.text, f.x, f.y, f.size, f.color);
+    // Every floater is an in-world headline: ink-outlined, shadowed, condensed.
+    headline(ctx, f.text, f.x, f.y, f.size, f.color);
     ctx.restore();
   }
 }

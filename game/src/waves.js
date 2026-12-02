@@ -25,6 +25,29 @@ export function formationNameFor(n) {
 /** Waves that bring the boss, and the Maw's hit points in each. */
 export const BOSS_WAVES = { 5: 40, 10: 70 };
 
+/**
+ * The Maw's rematch ladder: every return raises its rank and adds breakable
+ * armour plates. Rank and plates are derived from the boss wave itself, so
+ * the intent card, the renderer and the self-check all read one truth.
+ */
+export function bossProfileFor(n) {
+  const scriptedHp = BOSS_WAVES[n];
+  const overtimeHp = n > 12 && n % 5 === 0 ? 70 + (n - 10) * 4 : 0;
+  const hp = scriptedHp ?? overtimeHp;
+  if (!hp) return null;
+  const encounter = n === 5 ? 1 : n === 10 ? 2 : 2 + (n - 10) / 5;
+  return {
+    hp,
+    rank: encounter,
+    plates: Math.min(7, 3 + (encounter - 1) * 2),
+  };
+}
+
+/** Roman rank for the Maw's intent card and cast card (I, II, III, IV). */
+export function rankRoman(rank) {
+  return ['I', 'II', 'III', 'IV', 'V', 'VI'][rank - 1] ?? String(rank);
+}
+
 /** Foe mix per wave as [type, count] pairs (boss waves list only the escort trickle). */
 const WAVE_MIXES = [
   [['mini', 8], ['darter', 3]],
@@ -66,13 +89,14 @@ function formationAngle(formation, index, total, rng) {
 }
 
 /**
- * Build wave `n` (1-based): { formation: name, bossHp: 0 | hp, events: [...] }.
+ * Build wave `n` (1-based): { formation, bossHp, bossRank, bossPlates, events }.
  * The boss itself is not an event — the world raises it when bossHp > 0.
  */
 export function buildWave(n, rng) {
   const scripted = n <= 12;
   const formation = formationIndexFor(n);
-  const bossHp = BOSS_WAVES[n] ?? (n > 12 && n % 5 === 0 ? 70 + (n - 10) * 4 : 0);
+  const boss = bossProfileFor(n);
+  const bossHp = boss ? boss.hp : 0;
   const mix = scripted
     ? WAVE_MIXES[n - 1]
     : [['darter', 10], ['splitter', 6], ['bulwark', 4], ['mini', 8]];
@@ -97,5 +121,11 @@ export function buildWave(n, rng) {
     });
   }
   events.sort((a, b) => a.at - b.at);
-  return { formation: FORMATION_NAMES[formation], bossHp, events };
+  return {
+    formation: FORMATION_NAMES[formation],
+    bossHp,
+    bossRank: boss ? boss.rank : 0,
+    bossPlates: boss ? boss.plates : 0,
+    events,
+  };
 }

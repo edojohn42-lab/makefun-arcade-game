@@ -39,13 +39,29 @@ export function createFoe(state, type, angle, hp) {
     phase: angle * 7 % (Math.PI * 2), // wobble offset, from the spawn angle: deterministic
     labelT: 0,
     flashT: 0,
-    // Maw-only behaviour state:
+    // Maw-only behaviour state. Rank and plates are set by the world from
+    // waves.js's rematch ladder when the boss is raised.
     mode: 'stalk',
     modeT: 0,
     chargeX: 0,
     chargeY: 0,
     callT: 3.5,
+    rank: 0,
+    plates: 0,
   };
+}
+
+/** Armour plates still whole on a Maw: one plate per equal share of its hide. */
+export function platesLeft(foe) {
+  if (foe.type !== 'maw' || !foe.plates) return 0;
+  return Math.max(0, Math.ceil((Math.max(0, foe.hp) / foe.maxHp) * foe.plates));
+}
+
+/** Speed right now: Ember Surge hastens every Gloom, the Maw least of all. */
+export function speedNow(state, foe) {
+  const base = FOE_TYPES[foe.type].speed;
+  if (!state.surgeT || state.surgeT <= 0) return base;
+  return base * (foe.type === 'maw' ? 1.15 : 1.3);
 }
 
 function stepToward(state, foe, dt, tx, ty, speed) {
@@ -81,7 +97,7 @@ export function updateFoe(state, foe, dt, fx) {
     tx += (px / len) * swing;
     ty += (py / len) * swing;
   }
-  stepToward(state, foe, dt, tx, ty, def.speed);
+  stepToward(state, foe, dt, tx, ty, speedNow(state, foe));
   if (distCore < state.coreR + foe.r * 0.55) {
     fx.biteCore(foe);
     return false;
@@ -103,7 +119,7 @@ function updateMaw(state, foe, dt, fx, distCore) {
   switch (foe.mode) {
     case 'stalk': {
       // Close to a 265 px ring around the Core, then drift slowly along it.
-      if (distCore > 265) stepToward(state, foe, dt, state.coreX, state.coreY, FOE_TYPES.maw.speed);
+      if (distCore > 265) stepToward(state, foe, dt, state.coreX, state.coreY, speedNow(state, foe));
       else {
         foe.phase += dt * 0.25;
         stepToward(state, foe, dt, state.coreX + Math.cos(foe.phase) * 265, state.coreY + Math.sin(foe.phase) * 265, 18);
@@ -128,7 +144,7 @@ function updateMaw(state, foe, dt, fx, distCore) {
       const before = Math.hypot(p.x - foe.x, p.y - foe.y);
       stepToward(state, foe, dt, foe.chargeX, foe.chargeY, 640);
       const after = Math.hypot(p.x - foe.x, p.y - foe.y);
-      if (before > foe.r * 0.8 && after <= foe.r * 0.8 + p.r) fx.hurtPlayer('THE MAW RAN YOU DOWN');
+      if (before > foe.r * 0.8 && after <= foe.r * 0.8 + p.r) fx.hurtPlayer('THE MAW RAN YOU DOWN', foe.type);
       foe.x = Math.min(1210, Math.max(70, foe.x));
       foe.y = Math.min(716, Math.max(120, foe.y));
       if (foe.modeT <= 0) { foe.mode = 'recover'; foe.modeT = 0.9; }

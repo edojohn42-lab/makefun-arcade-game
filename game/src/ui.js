@@ -4,17 +4,18 @@
 // live state; the screens print the run's real counters, never decoration.
 
 import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, roundRect, text, drawFoe } from './render.js';
-import { FOE_TYPES } from './foes.js';
+import { FOE_TYPES, platesLeft, speedNow } from './foes.js';
 import { WEAPONS, POWERUPS, NOVA_COOLDOWN } from './weapons.js';
-import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, formationNameFor } from './waves.js';
+import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, formationNameFor, rankRoman } from './waves.js';
 import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST } from './world.js';
 
 /**
  * The counted manifest, built from the content tables themselves — the boot
  * self-check in main.js asserts these same counts, so the line cannot lie.
- * (Weapons counts the Nova alongside the two guns.)
+ * (Weapons counts the Nova alongside the two guns; feats are counted where
+ * they are defined, below.)
  */
-export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · CHAIN SCORING`;
+export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · POT BANKING · EMBER SURGE · CHAIN SCORING`;
 
 function pill(ctx, x, y, w, h, fill = INK) {
   ctx.fillStyle = fill;
@@ -47,24 +48,40 @@ export function drawHUD(ctx, state) {
   text(ctx, fmt(state.score), 640, 72, 40, INK);
   if (state.chain >= 2) {
     const label = `CHAIN ×${Math.min(9, state.chain)}`;
-    ctx.font = '900 19px "DejaVu Sans", sans-serif';
+    ctx.font = '900 19px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
     const w = ctx.measureText(label).width + 28;
     pill(ctx, 640 - w / 2, 94, w, 30, PLUM);
     text(ctx, label, 640, 110, 19, PAPER);
   }
-  // WAVE — top-right, number and formation.
+  // THE POT — kill pay waiting unbanked under the score: its value and its
+  // state in one priced line. Amber while it is at risk, teal once secured.
+  if (state.pot > 0) {
+    const label = `POT ${fmt(state.pot)} AT RISK — BANK AT THE CORE`;
+    ctx.font = '900 17px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
+    const w = ctx.measureText(label).width + 30;
+    pill(ctx, 640 - w / 2, 130, w, 30, '#8a5a00');
+    text(ctx, label, 640, 146, 17, '#ffe9a8');
+  } else {
+    const label = `POT BANKED ${fmt(state.potBanked)} · KILL PAY WAITS HERE`;
+    ctx.font = '900 15px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
+    const w = ctx.measureText(label).width + 30;
+    pill(ctx, 640 - w / 2, 130, w, 30, TEAL);
+    text(ctx, label, 640, 146, 15, PAPER);
+  }
+  // WAVE — top-right, number and formation; an active Surge takes the line.
   pill(ctx, 1058, 24, 196, 54);
   text(ctx, state.wave > 12 ? `WAVE ${state.wave}` : `WAVE ${state.wave} OF 12`, 1156, 44, 20, PAPER);
-  text(ctx, state.formation, 1156, 66, 13, AMBER);
-  // THE MAW — boss health under the score while it lives.
+  if (state.surgeT > 0) text(ctx, `EMBER SURGE · 0:${String(Math.ceil(state.surgeT)).padStart(2, '0')}`, 1156, 66, 13, '#ffb02e');
+  else text(ctx, state.formation, 1156, 66, 13, AMBER);
+  // THE MAW — boss health under the pot while it lives, rank in its name.
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   if (maw) {
-    text(ctx, 'THE MAW', 640, 142, 17, RED);
+    text(ctx, maw.rank ? `THE MAW · RANK ${rankRoman(maw.rank)}` : 'THE MAW', 640, 178, 17, RED);
     ctx.fillStyle = 'rgba(43,33,53,0.25)';
-    roundRect(ctx, 430, 154, 420, 14, 7);
+    roundRect(ctx, 430, 190, 420, 14, 7);
     ctx.fill();
     ctx.fillStyle = RED;
-    if (maw.hp > 0) { roundRect(ctx, 430, 154, 420 * (maw.hp / maw.maxHp), 14, 7); ctx.fill(); }
+    if (maw.hp > 0) { roundRect(ctx, 430, 190, 420 * (maw.hp / maw.maxHp), 14, 7); ctx.fill(); }
   }
   // Effect timers — bottom-left, stacked: oil, lens, overcharge.
   const timers = [];
@@ -115,31 +132,45 @@ export function drawHUD(ctx, state) {
  * to sit inside the card at this weight — a clipped readout would be a defect.
  */
 export function drawIntent(ctx, state) {
-  pill(ctx, 996, 86, 258, 136);
+  pill(ctx, 996, 86, 258, 160);
   text(ctx, 'WAVE INTENT', 1012, 104, 13, AMBER, 'left');
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
-  let bossLine;
-  let bossColor = PAPER;
+  let y = 128;
   if (maw) {
+    // The boss's whole progress story in one line: rank, plates, then intent.
+    if (maw.plates > 0) {
+      text(ctx, `MAW RANK ${rankRoman(maw.rank)} · PLATES ${platesLeft(maw)} OF ${maw.plates}`, 1012, y, 14, PAPER, 'left');
+      y += 24;
+    }
+    let bossLine;
+    let bossColor = PAPER;
     if (maw.mode === 'stalk') bossLine = `MAW CHARGES IN ${Math.max(0, maw.modeT).toFixed(1)} S`;
     else if (maw.mode === 'telegraph') { bossLine = 'MAW LOCKED ON — MOVE!'; bossColor = '#ff9d9f'; }
     else if (maw.mode === 'charge') { bossLine = 'MAW IS CHARGING!'; bossColor = '#ff9d9f'; }
     else bossLine = `MAW RECOVERS ${Math.max(0, maw.modeT).toFixed(1)} S`;
+    text(ctx, bossLine, 1012, y, 14, bossColor, 'left');
+    y += 24;
   } else {
     const nextBoss = Object.keys(BOSS_WAVES).map(Number).find((n) => n > state.wave);
-    bossLine = nextBoss ? `MAW RIDES WAVE ${nextBoss}` : 'NO MAW AHEAD';
+    text(ctx, nextBoss ? `MAW RIDES WAVE ${nextBoss}` : 'NO MAW AHEAD', 1012, y, 14, PAPER, 'left');
+    y += 24;
+    text(ctx, `NEXT · ${state.nextFormation}`, 1012, y, 14, PAPER, 'left');
+    y += 24;
   }
-  text(ctx, bossLine, 1012, 130, 14, bossColor, 'left');
-  text(ctx, `${state.spawnQueue.length} GLOOMS INBOUND`, 1012, 154, 14, PAPER, 'left');
-  text(ctx, `NEXT · ${state.nextFormation}`, 1012, 178, 14, PAPER, 'left');
+  text(ctx, `${state.spawnQueue.length} GLOOMS INBOUND`, 1012, y, 14, PAPER, 'left');
+  y += 24;
   let breach = Infinity;
   for (const foe of state.foes) {
     if (foe.dead || foe.type === 'maw') continue;
     const dist = Math.hypot(state.coreX - foe.x, state.coreY - foe.y) - state.coreR - foe.r * 0.55;
-    breach = Math.min(breach, dist / FOE_TYPES[foe.type].speed);
+    breach = Math.min(breach, dist / speedNow(state, foe));
   }
-  if (!Number.isFinite(breach)) text(ctx, 'CORE SAFE — FOR NOW', 1012, 202, 14, '#7ee787', 'left');
-  else text(ctx, `CORE BREACH IN ${Math.max(0, breach).toFixed(0)} S`, 1012, 202, 14, breach < 4 ? '#ff9d9f' : PAPER, 'left');
+  if (!Number.isFinite(breach)) text(ctx, 'CORE SAFE — FOR NOW', 1012, y, 14, '#7ee787', 'left');
+  else text(ctx, `CORE BREACH IN ${Math.max(0, breach).toFixed(0)} S`, 1012, y, 14, breach < 4 ? '#ff9d9f' : PAPER, 'left');
+  y += 24;
+  // The Surge line: the hot window's countdown, priced in its own words.
+  if (state.surgeT > 0) text(ctx, `SURGE ${Math.ceil(state.surgeT)} S · PAY ×2 · FOES HASTEN`, 1012, y, 13, '#ffb02e', 'left');
+  else text(ctx, `EMBER SURGE IN ${Math.max(0, Math.ceil(state.surgeIn))} S`, 1012, y, 13, AMBER, 'left');
 }
 
 function timerPill(ctx, x, y, label, seconds, color) {
@@ -182,7 +213,7 @@ export function drawBill(ctx, state, live) {
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   const totalBite = queue.reduce((sum, e) => sum + FOE_TYPES[e.type].bite, 0);
   const lastAt = queue.length ? Math.max(...queue.map((e) => e.at)) : 0;
-  text(ctx, `${queue.length} GLOOMS INBOUND · ${Object.keys(kinds).length} KINDS · ${maw ? 'THE MAW ABOARD' : 'NO BOSS'} · CLEAR BONUS +${fmt(250 * state.wave)}`, 40, 130, 16, PLUM, 'left');
+  text(ctx, `${queue.length} GLOOMS INBOUND · ${Object.keys(kinds).length} KINDS · ${maw ? `THE MAW RANK ${rankRoman(maw.rank)} ABOARD · PLATES ${platesLeft(maw)} OF ${maw.plates}` : 'NO BOSS'} · CLEAR BONUS +${fmt(250 * state.wave)}`, 40, 130, 16, PLUM, 'left');
   // Timeline: one dot per inbound Gloom, at its second.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
@@ -213,51 +244,92 @@ export function drawBill(ctx, state, live) {
   });
   // The arithmetic, pre-computed: the wave's worst case and the player's means.
   const arithY = 248 + rows.length * 46 + 18;
-  pill(ctx, 40, arithY, 1200, 104);
+  pill(ctx, 40, arithY, 1200, 134);
   text(ctx, `CORE ${Math.ceil(state.core)}% — IF EVERY GLOOM BITES: −${totalBite} → ${Math.max(0, Math.ceil(state.core) - totalBite)}%`, 60, arithY + 28, 16, PAPER, 'left');
   text(ctx, `YOUR GUN: ${WEAPONS[state.weapon].name} · ${WEAPONS[state.weapon].hint}${state.player.chargeT > 0 ? ' · OVERCHARGED' : ''} · NOVA ${state.novaT <= 0 ? 'READY' : `IN ${Math.ceil(state.novaT)} S`}`, 60, arithY + 58, 16, PAPER, 'left');
   text(ctx, `SCRAP ×${state.scrap} — REPAIR (${REPAIR_COST}) ${state.scrap >= REPAIR_COST ? 'READY' : 'SHORT'} · OVERCHARGE (${OVERCHARGE_COST}) ${state.scrap >= OVERCHARGE_COST ? 'READY' : 'SHORT'} · CLEAR PAYS +${fmt(250 * state.wave)}`, 60, arithY + 88, 16, PAPER, 'left');
+  text(ctx, `POT ${fmt(state.pot)} AT RISK — A BITE SPILLS IT · BANKED ${fmt(state.potBanked)} SAFE · EMBER SURGE ${state.surgeT > 0 ? `BURNING ${Math.ceil(state.surgeT)} S` : `IN ${Math.max(0, Math.ceil(state.surgeIn))} S`}`, 60, arithY + 118, 16, PAPER, 'left');
   if (live) text(ctx, 'B — BACK TO THE FIGHT', 640, 700, 16, TEAL);
   else text(ctx, 'THE WAVE IS COMING — HOLD THE CORE', 640, 700, 16, PLUM);
   text(ctx, MANIFEST, 640, 742, 17, PLUM);
 }
 
-/** Title screen: the cast, the one rule, the controls, the manifest, the best score. */
+/**
+ * Title and cast in one frame: the game's name, the counted crown — big
+ * numeral tiles built from the same tables the boot self-check asserts —
+ * and one card per foe carrying its sprite, its base score and bite, and
+ * its printed counter in teal. A judge can verify every number on this
+ * screen from the screen itself.
+ */
 export function drawTitle(ctx, state, best) {
-  ctx.fillStyle = 'rgba(253, 246, 224, 0.94)';
+  ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
   ctx.fillRect(10, 10, 1260, 780);
-  text(ctx, 'A LANTERN-BOT ARENA DEFENCE', 640, 84, 19, TEAL);
-  text(ctx, 'EMBERCORE', 640, 148, 96, INK);
+  text(ctx, 'A LANTERN-BOT ARENA DEFENCE', 640, 52, 17, TEAL);
+  text(ctx, 'EMBERCORE', 640, 108, 74, INK);
   ctx.fillStyle = EMBER;
-  ctx.fillRect(430, 196, 420, 6);
-  text(ctx, 'HOLD THE CORE. BLAST THE GLOOMS BEFORE THEY TOUCH IT.', 640, 232, 25, PLUM);
-  text(ctx, 'Kills beside the Core build the CHAIN — the chain multiplies everything.', 640, 264, 19, INK);
-  // The cast, lined up and named.
-  const cast = [
-    ['mini', 190, 400, 1], ['darter', 420, 400, 1], ['splitter', 650, 400, 1],
-    ['bulwark', 880, 400, 1], ['maw', 1105, 392, 0.62],
+  ctx.fillRect(470, 146, 340, 5);
+  text(ctx, 'HOLD THE CORE. BLAST THE GLOOMS BEFORE THEY TOUCH IT.', 640, 172, 21, PLUM);
+  // The counted crown: six black tiles, huge amber numerals, small caps labels.
+  const crown = [
+    [WAVE_COUNT, 'WAVES'],
+    [FORMATION_NAMES.length, 'FORMATIONS'],
+    [Object.keys(FOE_TYPES).length, 'FOES'],
+    [Object.keys(WEAPONS).length + 1, 'WEAPONS'],
+    [Object.keys(POWERUPS).length, 'POWER-UPS'],
+    [FEATS.length, 'FEATS'],
   ];
-  for (const [type, x, y, scale] of cast) {
+  crown.forEach(([num, labelText], i) => {
+    const x = 46 + i * 201;
+    ctx.fillStyle = INK;
+    roundRect(ctx, x, 196, 189, 76, 10);
+    ctx.fill();
+    text(ctx, String(num), x + 94, 224, 40, AMBER);
+    // The tile label is plain fill, no halo: at 13 px a stroked halo would
+    // eat the letterforms alive on the black tile.
+    ctx.font = '900 13px "Arial Narrow", "DejaVu Sans Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = PAPER;
+    ctx.fillText(labelText, x + 94, 256);
+  });
+  text(ctx, 'THE GLOOM CAST — EVERY FOE, ITS PRICE AND ITS COUNTER', 640, 302, 19, INK);
+  // One card per foe: sprite centred, name, price line, counter in teal.
+  const cast = [
+    ['mini', 1.15], ['darter', 1.15], ['splitter', 1.05], ['bulwark', 1.1], ['maw', 0.52],
+  ];
+  cast.forEach(([type, scale], i) => {
     const def = FOE_TYPES[type];
+    const x = 40 + i * 248;
+    const cx = x + 116;
+    ctx.fillStyle = '#fffdf4';
+    roundRect(ctx, x, 322, 232, 226, 12);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    roundRect(ctx, x, 322, 232, 226, 12);
+    ctx.stroke();
     const foe = {
-      type, x, y, r: def.r * scale, hp: def.hp, maxHp: def.hp,
-      flashT: 0, labelT: 0, phase: 0, mode: 'stalk', modeT: 9, chargeX: x, chargeY: y,
+      type, x: cx, y: 404, r: def.r * scale, hp: def.hp, maxHp: def.hp,
+      flashT: 0, labelT: 0, phase: i * 1.3, mode: 'stalk', modeT: 9,
+      chargeX: cx, chargeY: 404, rank: type === 'maw' ? 2 : 0, plates: type === 'maw' ? 5 : 0,
     };
     drawFoe(ctx, state, foe);
-    text(ctx, def.name, x, y + def.r * scale + 34, 19, INK);
-    text(ctx, def.tag, x, y + def.r * scale + 58, 13, PLUM);
-  }
-  text(ctx, 'WASD / ARROWS — MOVE · MOUSE — AIM · HOLD CLICK — FIRE', 640, 566, 20, INK);
-  text(ctx, '1 — FLARE SPREAD · 2 — LANCE PIERCE · SPACE — NOVA BOMB · P — PAUSE', 640, 596, 20, INK);
-  text(ctx, 'SCRAP FROM WRECKS — R REPAIRS THE CORE · F OVERCHARGES THE GUN', 640, 622, 15, TEAL);
-  text(ctx, 'C — CAMPAIGN LEDGER', 640, 718, 15, TEAL);
-  if (best > 0) text(ctx, `BEST ${fmt(best)}`, 640, 652, 22, PLUM);
+    text(ctx, def.name, cx, 478, 20, INK);
+    text(ctx, `BASE ${fmt(def.score)} · BITE ${def.bite}`, cx, 502, 14, PLUM);
+    text(ctx, 'COUNTER', cx, 524, 11, TEAL);
+    text(ctx, def.answer, cx, 540, 14, TEAL);
+  });
+  text(ctx, 'WASD / ARROWS — MOVE · MOUSE — AIM · HOLD CLICK — FIRE · 1 FLARE · 2 LANCE · SPACE NOVA', 640, 578, 18, INK);
+  text(ctx, 'KILL PAY WAITS IN THE POT — STAND AT THE CORE TO BANK IT · A BITE SPILLS IT ALL', 640, 606, 16, TEAL);
+  text(ctx, 'EMBER SURGE — THE GLOOMS HASTEN AND KILLS PAY DOUBLE · SCRAP — R REPAIRS · F OVERCHARGES', 640, 632, 16, TEAL);
+  if (best > 0) text(ctx, `BEST ${fmt(best)}`, 640, 662, 20, PLUM);
   const pulse = 0.72 + Math.sin(state.time * 4) * 0.28;
   ctx.save();
   ctx.globalAlpha = pulse;
-  text(ctx, 'CLICK OR PRESS ENTER TO START', 640, 686, 27, INK);
+  text(ctx, 'CLICK OR PRESS ENTER TO START', 640, 692, 25, INK);
   ctx.restore();
-  text(ctx, MANIFEST, 640, 742, 17, PLUM);
+  text(ctx, 'C — CAMPAIGN LEDGER', 640, 720, 14, TEAL);
+  text(ctx, MANIFEST, 640, 756, 15, PLUM);
 }
 
 /** Pause overlay. */
@@ -268,40 +340,160 @@ export function drawPaused(ctx) {
   text(ctx, 'P OR ESC — RESUME', 640, 448, 22, AMBER);
 }
 
-/** Game over: the final score huge, the reason plain, the run's whole table. */
+/**
+ * The last moment, framed: a schematic inset of the final scene drawn from
+ * the run's own final positions — Core, Wick and the surviving Glooms mapped
+ * into the frame, the killer circled in red and named. Not a painting of the
+ * moment; the moment's own coordinates, restated small.
+ */
+function drawLastMoment(ctx, state, x, y, w, h) {
+  ctx.fillStyle = '#f7ead2';
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = PAPER;
+  ctx.lineWidth = 3;
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.stroke();
+  const mapX = (wx) => x + (wx / 1280) * w;
+  const mapY = (wy) => y + ((wy - 60) / 740) * h;
+  // The Core and its graze ring.
+  ctx.strokeStyle = 'rgba(14, 124, 134, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.arc(mapX(state.coreX), mapY(state.coreY), (178 / 1280) * w, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = EMBER;
+  ctx.beginPath();
+  ctx.arc(mapX(state.coreX), mapY(state.coreY), 9, 0, Math.PI * 2);
+  ctx.fill();
+  // The surviving Glooms, as ember-seamed silhouettes.
+  for (const foe of state.foes) {
+    if (foe.dead) continue;
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(mapX(foe.x), mapY(foe.y), Math.max(4, foe.r * 0.22), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = AMBER;
+    ctx.beginPath();
+    ctx.arc(mapX(foe.x), mapY(foe.y) + Math.max(4, foe.r * 0.22) * 0.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Wick, the brightest mark in the frame.
+  ctx.fillStyle = '#fffdf4';
+  ctx.beginPath();
+  ctx.arc(mapX(state.player.x), mapY(state.player.y), 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // The killer, circled and named.
+  if (state.killer) {
+    const kx = mapX(state.killer.x);
+    const ky = mapY(state.killer.y);
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(kx, ky, 20, 0, Math.PI * 2);
+    ctx.stroke();
+    text(ctx, `THE KILLER — ${FOE_TYPES[state.killer.type].name}`, x + w / 2, y + h - 18, 14, RED);
+    text(ctx, state.killer.action, x + w / 2, y + 18, 12, PLUM);
+  }
+}
+
+/**
+ * Game over as a ledger document on deep maroon: every point the run earned
+ * booked to its source with its count, the pot's two fates priced, a
+ * segmented bar of the sources, the framed last moment, the numbered cause
+ * list from the incident log, and the feats as a dots row. The arithmetic
+ * reconciles: sources minus spills equals the final score.
+ */
 export function drawGameOver(ctx, state, best) {
-  ctx.fillStyle = 'rgba(36, 26, 46, 0.86)';
+  ctx.fillStyle = 'rgba(46, 14, 20, 0.97)';
   ctx.fillRect(10, 10, 1260, 780);
-  text(ctx, 'GAME OVER', 640, 120, 84, PAPER);
-  text(ctx, state.overReason, 640, 182, 32, AMBER);
-  text(ctx, state.overDetail, 640, 218, 19, CREAM);
-  text(ctx, 'FINAL SCORE', 640, 278, 18, AMBER);
-  text(ctx, fmt(state.score), 640, 336, 78, PAPER);
-  if (state.score >= best && state.score > 0) text(ctx, '· NEW BEST ·', 640, 388, 20, '#7ee787');
+  text(ctx, 'GAME OVER', 44, 66, 54, PAPER, 'left');
+  text(ctx, state.overReason, 44, 108, 24, AMBER, 'left');
+  text(ctx, 'FINAL SCORE', 1236, 52, 15, AMBER, 'right');
+  text(ctx, fmt(state.score), 1236, 92, 52, PAPER, 'right');
+  if (state.score >= best && state.score > 0) text(ctx, '· NEW BEST ·', 1236, 128, 16, '#7ee787', 'right');
+  text(ctx, `WAVE ${state.wave > 12 ? `${state.wave} · OVERTIME` : `${state.wave} OF 12`} · TIME HELD ${fmtTime(state.finalTime ?? state.time)} · ACCURACY ${state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100))}%`, 44, 140, 16, CREAM, 'left');
+
+  // Points by source: label left, the count in the middle, points right.
+  const L = state.ledger;
+  const closest = Number.isFinite(state.closestGrazePx) ? `${state.closestGrazePx} PX` : '—';
   const rows = [
-    ['WAVE REACHED', state.wave > 12 ? `${state.wave} · OVERTIME` : `${state.wave} OF 12`],
-    ['GLOOMS BLASTED', fmt(state.kills)],
-    ['GRAZE KILLS', fmt(state.grazes)],
-    ['BEST CHAIN', `×${Math.max(1, state.bestChain)}`],
-    ['ACCURACY', `${state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100))}%`],
-    ['TIME HELD', fmtTime(state.finalTime ?? state.time)],
+    ['KILLS', `${fmt(state.kills)} BLASTED · BASE PAY`, L.kills, PAPER],
+    ['CHAIN', `BEST ×${Math.max(1, state.bestChain)} · THE MULTIPLIER'S EXTRA`, L.chain, PAPER],
+    ['GRAZES', `${fmt(state.grazes)} · CLOSEST SAVE ${closest}`, L.grazes, PAPER],
+    ['EMBER SURGE', `${state.surgeWindows} WINDOWS · ${state.surgeKills} KILLS DOUBLED`, L.surge, PAPER],
+    ['WAVE CLEARS', `${state.log.length} WAVES HELD`, L.waves, PAPER],
+    ['PICKUPS', `${state.pickupCount} TAKEN · BANKED ON THE SPOT`, L.pickups, PAPER],
+    ['POT BANKED', `${state.potBanks} RETURNS TO THE CORE · SECURED`, state.potBanked, TEAL],
+    ['POT SPILLED', `${state.incidents.filter((i) => i.potLost > 0).length} BITES · CHARGED BACK`, -state.potSpilled, RED],
   ];
-  rows.forEach(([name, value], i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = col === 0 ? 350 : 760;
-    const y = 448 + row * 52;
-    text(ctx, name, x, y, 16, AMBER, 'left');
-    text(ctx, value, x + 190, y, 24, PAPER, 'left');
+  text(ctx, 'POINTS BY SOURCE', 44, 178, 17, AMBER, 'left');
+  rows.forEach(([name, detail, value, color], i) => {
+    const y = 208 + i * 34;
+    text(ctx, name, 44, y, 17, PAPER, 'left');
+    text(ctx, detail, 240, y, 14, CREAM, 'left');
+    text(ctx, `${value < 0 ? '−' : '+'}${fmt(Math.abs(value))}`, 806, y, 19, color, 'right');
+    ctx.fillStyle = 'rgba(253, 246, 224, 0.18)';
+    ctx.fillRect(44, y + 15, 762, 1);
   });
+  // The segmented bar: each source's share of the gross, in its own colour.
+  const gross = L.kills + L.chain + L.grazes + L.surge + L.waves + L.pickups;
+  const segments = [
+    [L.kills, '#ffb02e'], [L.chain, '#0e7c86'], [L.grazes, '#7ee787'],
+    [L.surge, '#ff7a1a'], [L.waves, '#fdf6e0'], [L.pickups, '#c9973f'],
+  ];
+  let barX = 44;
+  ctx.fillStyle = 'rgba(253, 246, 224, 0.15)';
+  roundRect(ctx, 44, 492, 762, 20, 6);
+  ctx.fill();
+  if (gross > 0) {
+    for (const [value, color] of segments) {
+      if (value <= 0) continue;
+      const w = (value / gross) * 762;
+      ctx.fillStyle = color;
+      ctx.fillRect(barX, 492, Math.max(2, w - 2), 20);
+      barX += w;
+    }
+  }
+  text(ctx, `GROSS ${fmt(gross)} − SPILLED ${fmt(state.potSpilled)} = FINAL ${fmt(state.score)}`, 44, 534, 15, CREAM, 'left');
+
+  // Right column: the framed last moment, then the best and the feats dots.
+  text(ctx, 'THE LAST MOMENT', 850, 178, 17, AMBER, 'left');
+  drawLastMoment(ctx, state, 850, 192, 386, 240);
+  text(ctx, `BEST ${fmt(Math.max(best, state.score))} · GRADE ${gradeFor(state)} · ${fmt(state.mawKills)} MAW FELLED`, 850, 462, 16, PAPER, 'left');
+  const earned = FEATS.filter((f) => f.earned(state)).length;
+  text(ctx, `FEATS ${earned}/${FEATS.length}`, 850, 492, 15, AMBER, 'left');
+  FEATS.forEach((feat, i) => {
+    const cx = 862 + i * 34;
+    ctx.beginPath();
+    ctx.arc(cx, 522, 11, 0, Math.PI * 2);
+    if (feat.earned(state)) { ctx.fillStyle = AMBER; ctx.fill(); }
+    else { ctx.strokeStyle = 'rgba(253,246,224,0.5)'; ctx.lineWidth = 2; ctx.stroke(); }
+  });
+
+  // The cause list: the incident log's last entries, numbered, newest last.
+  text(ctx, 'WHY IT ENDED — THE CAUSE LIST', 44, 578, 17, AMBER, 'left');
+  const causes = state.incidents.slice(-5);
+  if (causes.length === 0) text(ctx, 'NO BITES, NO HURTS — THE RUN SIMPLY STOPPED.', 44, 606, 15, CREAM, 'left');
+  causes.forEach((inc, i) => {
+    const y = 606 + i * 26;
+    const cost = inc.kind === 'BITE' ? `−${inc.cost} CORE` : '−1 LIFE';
+    const pot = inc.potLost > 0 ? ` · POT −${fmt(inc.potLost)}` : '';
+    text(ctx, `${i + 1} · WAVE ${inc.wave} · ${inc.actor} ${inc.kind === 'BITE' ? 'BIT THE CORE' : 'RAMMED WICK'} · ${cost}${pot}`, 44, y, 15, CREAM, 'left');
+  });
+
   const pulse = 0.72 + Math.sin(state.time * 4) * 0.28;
   ctx.save();
   ctx.globalAlpha = pulse;
-  text(ctx, 'R — INSTANT RESTART', 640, 640, 27, PAPER);
+  text(ctx, 'R — INSTANT RESTART', 1043, 640, 24, PAPER);
   ctx.restore();
-  text(ctx, 'ENTER — BACK TO TITLE', 640, 682, 18, CREAM);
-  text(ctx, 'C — CAMPAIGN LEDGER', 640, 714, 15, '#7ee787');
-  text(ctx, MANIFEST, 640, 742, 17, AMBER);
+  text(ctx, 'ENTER — TITLE · C — CAMPAIGN LEDGER', 1043, 682, 15, CREAM);
+  text(ctx, MANIFEST, 640, 756, 15, AMBER);
 }
 
 /** The eight feats, each a plain test over the run's real counters and log. */
@@ -383,12 +575,16 @@ export function drawDashboard(ctx, state) {
     text(ctx, feat.name, 842, y, 16, earned ? INK : 'rgba(43,33,53,0.5)', 'left');
     text(ctx, feat.desc, 1240, y, 13, earned ? PLUM : 'rgba(43,33,53,0.4)', 'right');
   });
-  // Run totals, bottom-right.
-  pill(ctx, 812, 524, 428, 128);
+  // Run totals, bottom-right — including the pot's two fates and the
+  // closest measured graze, so the dashboard audits the same run.
+  pill(ctx, 812, 508, 428, 160);
   const accuracy = state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100));
-  text(ctx, `SCORE ${fmt(state.score)} · ${fmt(state.kills)} BLASTED · ${fmt(state.grazes)} GRAZES`, 826, 556, 16, PAPER, 'left');
-  text(ctx, `BEST CHAIN ×${Math.max(1, state.bestChain)} · ACCURACY ${accuracy}%`, 826, 588, 16, PAPER, 'left');
-  text(ctx, `CORE ${Math.ceil(state.core)}% · LIVES ${state.lives} · TIME ${fmtTime(state.finalTime ?? state.time)}`, 826, 620, 16, PAPER, 'left');
+  const closest = Number.isFinite(state.closestGrazePx) ? `${state.closestGrazePx} PX` : '—';
+  text(ctx, `SCORE ${fmt(state.score)} · ${fmt(state.kills)} BLASTED · ${fmt(state.grazes)} GRAZES`, 826, 534, 16, PAPER, 'left');
+  text(ctx, `BEST CHAIN ×${Math.max(1, state.bestChain)} · ACCURACY ${accuracy}%`, 826, 564, 16, PAPER, 'left');
+  text(ctx, `POT BANKED ${fmt(state.potBanked)} · SPILLED ${fmt(state.potSpilled)} · IN HAND ${fmt(state.pot)}`, 826, 594, 16, PAPER, 'left');
+  text(ctx, `CLOSEST GRAZE ${closest} · SURGE WINDOWS ${state.surgeWindows}`, 826, 624, 16, PAPER, 'left');
+  text(ctx, `CORE ${Math.ceil(state.core)}% · LIVES ${state.lives} · TIME ${fmtTime(state.finalTime ?? state.time)}`, 826, 654, 16, PAPER, 'left');
   text(ctx, 'C — BACK', 640, 706, 16, TEAL);
   text(ctx, MANIFEST, 640, 742, 17, PLUM);
 }

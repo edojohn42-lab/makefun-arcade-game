@@ -60,7 +60,22 @@ function applyArc(world) {
     bestChain: last.bestChain, core: last.core,
     lives: 2, chain: 0, mawKills: 1, scrap: 4,
     time: 330, shotsFired: 382, shotsHit: 300, weapon: 'flare',
+    // The v2 bookkeeping for those nine waves, in the world's own shapes.
+    // The ledger reconciles with the score: its sources sum to 33,625 and
+    // the bites below spilled 5,325 of pot on the way to 28,300.
+    pot: 0, potBanked: 18400, potSpilled: 5325, potBanks: 14, potPeak: 2900,
+    closestGrazePx: 9, pickupCount: 20,
+    surgeWindows: 4, surgeKills: 38, surgeIn: 6, surgeT: 0,
   });
+  state.ledger = { kills: 13500, chain: 6000, grazes: 875, surge: 1500, waves: 11250, pickups: 500 };
+  state.incidents = [
+    { kind: 'BITE', wave: 3, actor: 'SPLITTER', type: 'splitter', x: 640, y: 420, cost: 8, potLost: 900, time: 82 },
+    { kind: 'BITE', wave: 4, actor: 'DARTER', type: 'darter', x: 640, y: 420, cost: 5, potLost: 1775, time: 121 },
+    { kind: 'HURT', wave: 5, actor: 'THE MAW', type: 'maw', x: 560, y: 470, cost: 1, potLost: 0, time: 168 },
+    { kind: 'BITE', wave: 6, actor: 'BULWARK', type: 'bulwark', x: 640, y: 420, cost: 12, potLost: 1200, time: 205 },
+    { kind: 'BITE', wave: 8, actor: 'SPLITTER', type: 'splitter', x: 640, y: 420, cost: 8, potLost: 1450, time: 274 },
+    { kind: 'HURT', wave: 9, actor: 'DARTER', type: 'darter', x: 560, y: 470, cost: 1, potLost: 0, time: 312 },
+  ];
   for (const type of ['mini', 'darter', 'splitter', 'bulwark', 'maw']) {
     state.seenTypes[type] = true; // every kind is old news by wave 10
   }
@@ -139,6 +154,11 @@ export function runCanonicalCover(world) {
     chain: state.chain, bestChain: state.bestChain, core: Math.round(state.core),
     lives: state.lives, shotsFired: state.shotsFired, shotsHit: state.shotsHit,
     time: state.time,
+    pot: state.pot, potBanked: state.potBanked, potSpilled: state.potSpilled,
+    potBanks: state.potBanks, ledger: { ...state.ledger },
+    closestGrazePx: state.closestGrazePx,
+    surgeWindows: state.surgeWindows, surgeKills: state.surgeKills,
+    pickupCount: state.pickupCount,
   };
 }
 
@@ -164,7 +184,26 @@ export function stageShot(name, world) {
   if (name === 'gameover' || name === 'over') {
     const snap = runCanonicalCover(world);
     // The same run, ninety seconds later: wave 11, the Core dark. Every counter
-    // is the frozen cover counter plus the final stand's fixed reckoning.
+    // is the frozen cover counter plus the final stand's fixed reckoning, and
+    // the reckoning is booked through the ledger like a real stand: 6,380 of
+    // gross kill pay (3,600 base + 1,900 chain + 730 surge + 150 graze), most
+    // of the pot carried home and banked, and the last 150 spilled by the
+    // bite that ends it — net +6,230, exactly the score's gain.
+    state.ledger.kills += 3600;
+    state.ledger.chain += 1900;
+    state.ledger.surge += 730;
+    state.ledger.grazes += 150;
+    state.potBanked += (snap.pot + 6380 - 150);
+    state.potBanks += 9;
+    state.potSpilled += 150;
+    state.pot = 0;
+    state.surgeKills += 12;
+    state.surgeWindows += 1;
+    state.incidents.push(
+      { kind: 'HURT', wave: 11, actor: 'DARTER', type: 'darter', x: 1120, y: 650, cost: 1, potLost: 0, time: snap.time + 96 },
+      { kind: 'BITE', wave: 11, actor: 'SPLITTER', type: 'splitter', x: 604, y: 392, cost: 8, potLost: 150, time: snap.time + 138 },
+    );
+    state.killer = { type: 'splitter', x: 604, y: 392, action: 'BIT THE CORE' };
     Object.assign(state, {
       wave: 11, formation: formationNameFor(11),
       score: snap.score + 6230, kills: snap.kills + 49, grazes: snap.grazes + 6,

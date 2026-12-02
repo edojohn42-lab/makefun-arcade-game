@@ -15,7 +15,7 @@ import { WAVE_COUNT, FORMATION_NAMES } from './waves.js';
 import { createInput, ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART, ACTION_WEAPON_1, ACTION_WEAPON_2, ACTION_NOVA, ACTION_CAMPAIGN, ACTION_BILL, ACTION_OVERCHARGE } from './input.js';
 import { createAudio } from './audio.js';
 import { drawWorld } from './render.js';
-import { drawHUD, drawTitle, drawPaused, drawGameOver, drawDashboard, drawBill } from './ui.js';
+import { drawHUD, drawTitle, drawPaused, drawGameOver, drawDashboard, drawBill, FEATS } from './ui.js';
 import { stageShot } from './shots.js';
 
 const BEST_KEY = 'embercore-best';
@@ -45,11 +45,12 @@ const CONTENT = {
   foes: Object.keys(FOE_TYPES).length,
   weapons: Object.keys(WEAPONS).length + 1,
   powerups: Object.keys(POWERUPS).length,
+  feats: FEATS.length,
 };
-const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3 };
+const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3, feats: 8 };
 const failedChecks = Object.keys(PROMISED).filter((k) => CONTENT[k] !== PROMISED[k]);
 if (failedChecks.length === 0) {
-  console.info(`EMBERCORE self-check: manifest counts verified — ${CONTENT.waves} waves · ${CONTENT.formations} formations · ${CONTENT.foes} foes · ${CONTENT.weapons} weapons · ${CONTENT.powerups} power-ups.`);
+  console.info(`EMBERCORE self-check: manifest counts verified — ${CONTENT.waves} waves · ${CONTENT.formations} formations · ${CONTENT.foes} foes · ${CONTENT.weapons} weapons · ${CONTENT.powerups} power-ups · ${CONTENT.feats} feats.`);
 } else {
   console.warn(`EMBERCORE self-check FAILED: ${failedChecks.map((k) => `${k} is ${CONTENT[k]}, promised ${PROMISED[k]}`).join('; ')}.`);
 }
@@ -105,6 +106,10 @@ if (shot) {
       screen, score: state.score, lives: state.lives, core: Math.round(state.core),
       wave: state.wave, foes: state.foes.length, chain: state.chain, over: state.over,
       log: state.log.length, mawKills: state.mawKills, scrap: state.scrap,
+      pot: state.pot, potBanked: state.potBanked, potSpilled: state.potSpilled,
+      ledger: { ...state.ledger }, incidents: state.incidents.length,
+      closestGrazePx: Number.isFinite(state.closestGrazePx) ? state.closestGrazePx : null,
+      surgeT: Math.round(state.surgeT * 10) / 10, surgeIn: Math.round(state.surgeIn * 10) / 10,
       player: { x: Math.round(state.player.x), y: Math.round(state.player.y) },
     }),
     checks: { content: CONTENT, promised: PROMISED, failed: failedChecks },
