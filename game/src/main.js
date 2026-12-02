@@ -1,5 +1,5 @@
 
-import { createWorld, createRandom, STEP } from './world.js';
+import { createWorld, createRandom, STEP, GUARD_BANK_MIN } from './world.js';
 import { FOE_TYPES } from './foes.js';
 import { WEAPONS, POWERUPS } from './weapons.js';
 import { WAVE_COUNT, FORMATION_NAMES, EVENT_TYPES } from './waves.js';
@@ -33,8 +33,9 @@ const CONTENT = {
   powerups: Object.keys(POWERUPS).length,
   feats: FEATS.length,
   events: Object.keys(EVENT_TYPES).length,
+  guard: GUARD_BANK_MIN > 0 ? 1 : 0,
 };
-const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3, feats: 8, events: 2 };
+const PROMISED = { waves: 12, formations: 6, foes: 5, weapons: 3, powerups: 3, feats: 8, events: 2, guard: 1 };
 const failedChecks = Object.keys(PROMISED).filter((k) => CONTENT[k] !== PROMISED[k]);
 if (failedChecks.length === 0) {
   console.info(`EMBERCORE self-check: manifest counts verified — ${CONTENT.waves} waves · ${CONTENT.formations} formations · ${CONTENT.foes} foes · ${CONTENT.weapons} weapons · ${CONTENT.powerups} power-ups · ${CONTENT.feats} feats · ${CONTENT.events} events.`);
@@ -93,6 +94,7 @@ if (shot) {
       wave: state.wave, foes: state.foes.length, chain: state.chain, over: state.over,
       log: state.log.length, mawKills: state.mawKills, scrap: state.scrap,
       pot: state.pot, potBanked: state.potBanked, potSpilled: state.potSpilled,
+      guard: state.guard, guardsEarned: state.guardsEarned, guardsSpent: state.guardsSpent,
       scoop: state.scoop, embersThrown: state.embersThrown,
       scoopsDrawn: state.scoopsDrawn, scoopsSpilled: state.scoopsSpilled,
       tripsHome: state.tripsHome, coreRaw: Math.round(state.core * 10) / 10,

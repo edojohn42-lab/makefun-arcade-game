@@ -1,5 +1,5 @@
 
-import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, FONT, TEXT_ROLES, roundRect, text, fitText, drawFoe } from './render.js';
+import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, FONT, TEXT_ROLES, roundRect, text, fitText, drawFoe, drawPlayer } from './render.js';
 import { FOE_TYPES, platesLeft, speedNow } from './foes.js';
 import { WEAPONS, POWERUPS, NOVA_COOLDOWN } from './weapons.js';
 import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, EVENT_TYPES, formationNameFor, rankRoman } from './waves.js';
@@ -8,14 +8,14 @@ import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST, scoopCap } from './world.j
 /** The counted manifest, built from the content tables themselves */
 export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · ${Object.keys(EVENT_TYPES).length} EVENTS · POT BANKING · EMBER SURGE · CHAIN SCORING`;
 
-/** A hex colour lightened (amt > 0) or darkened (amt < 0) toward */
+/** Lighten (amt > 0) or darken a hex colour. */
 function shade(hex, amt) {
   const n = Number.parseInt(hex.slice(1), 16);
   const f = (v) => Math.max(0, Math.min(255, Math.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt))));
   return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
 }
 
-/** A furniture pill with a lit top edge: every panel in the game is filled */
+/** A furniture pill with a lit top edge. */
 function pill(ctx, x, y, w, h, fill = INK) {
   const g = ctx.createLinearGradient(0, y, 0, y + h);
   g.addColorStop(0, shade(fill, 0.16));
@@ -125,6 +125,10 @@ export function drawHUD(ctx, state) {
   if (state.scrap >= REPAIR_COST) {
     pill(ctx, 370, 648, 540, 34, PLUM);
     text(ctx, `SCRAP ×${state.scrap} — R · REPAIR +${REPAIR_AMOUNT} CORE (${REPAIR_COST}) · F · OVERCHARGE (${OVERCHARGE_COST})`, 640, 666, 15, PAPER);
+  }
+  if (state.guard) {
+    pill(ctx, 1004, 620, 250, 34, '#8a5a00');
+    text(ctx, 'FLAME GUARD · READY', 1129, 638, 16, '#ffe9a8');
   }
   pill(ctx, 1004, 662, 250, 68);
   text(ctx, `${state.weapon === 'flare' ? '1' : '2'} · ${WEAPONS[state.weapon].name}`, 1129, 682, 19, PAPER);
@@ -282,6 +286,15 @@ export function drawTitle(ctx, state, best) {
   ctx.fillStyle = EMBER;
   ctx.fillRect(470, 146, 340, 5);
   text(ctx, "YOUR GUN IS THE THING YOU'RE DEFENDING.", 640, 172, 21, PLUM);
+  // THE TALLER stands for his own masthead, hero scale.
+  const keep = { x: state.player.x, y: state.player.y, hs: state.heroScale };
+  state.player.x = 150;
+  state.player.y = 128;
+  state.heroScale = 1.5;
+  drawPlayer(ctx, state);
+  state.player.x = keep.x;
+  state.player.y = keep.y;
+  state.heroScale = keep.hs;
     // The counted crown: six black tiles, huge amber numerals
   const crown = [
     [WAVE_COUNT, 'WAVES'],
@@ -526,8 +539,9 @@ export function drawGameOver(ctx, state, best) {
     if (feat.earned(state)) { ctx.fillStyle = AMBER; ctx.fill(); }
     else { ctx.strokeStyle = 'rgba(43,33,53,0.45)'; ctx.lineWidth = 2; ctx.stroke(); }
   });
-  fitText(ctx, `MAW THEFT — ${fmt(state.mawStolenPot)} POT · ${fmt(state.mawStolenEmbers)} EMBERS · ${fmt(state.embersRecovered)} BACK`, 854, 552, 16, 384, PLUM, 'left');
-  text(ctx, `DRY STREAK ${(Math.round(state.dryBest * 10) / 10).toFixed(1)} S · BEST TRIP ${fmt(state.bestTrip)}`, 854, 578, 16, PLUM, 'left');
+  fitText(ctx, `MAW THEFT — ${fmt(state.mawStolenPot)} POT · ${fmt(state.mawStolenEmbers)} EMBERS · ${fmt(state.embersRecovered)} BACK`, 854, 544, 16, 384, PLUM, 'left');
+  text(ctx, `DRY STREAK ${(Math.round(state.dryBest * 10) / 10).toFixed(1)} S · BEST TRIP ${fmt(state.bestTrip)}`, 854, 570, 16, PLUM, 'left');
+  text(ctx, `FLAME GUARDS — ${fmt(state.guardsEarned)} EARNED · ${fmt(state.guardsSpent)} SPENT`, 854, 596, 16, PLUM, 'left');
 
   text(ctx, 'WHY IT ENDED — THE CAUSE LIST', 44, 612, 20, INK, 'left');
   const causes = state.incidents.slice(-5);

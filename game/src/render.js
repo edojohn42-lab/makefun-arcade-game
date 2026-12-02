@@ -1009,7 +1009,7 @@ function drawMaw(ctx, state, foe) {
   }
 }
 
-function drawPlayer(ctx, state) {
+export function drawPlayer(ctx, state) {
   const p = state.player;
   // Director framing only: a staged scene may pose THE TALLER larger
   const heroS = state.heroScale || 1;
@@ -1206,6 +1206,14 @@ function drawPlayer(ctx, state) {
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(p.x, p.y + 2, 34 + Math.sin(state.time * 6) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // FLAME GUARD: the earned wax shield ring.
+  if (state.guard) {
+    ctx.strokeStyle = '#ffb02e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 2, 42 + Math.sin(state.time * 5) * 1.5, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

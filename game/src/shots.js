@@ -196,9 +196,8 @@ export function runCanonicalCover(world) {
   let beat = 'out';
   let homeDraws = 0;
   let holdT = 0;
-  let lastVolleyAt = -1;
+  let stokedT = 0;
   for (let i = 0; i < 420; i += 1) {
-    const thrownBefore = state.embersThrown;
     if (beat === 'out') {
       ctl.firing = false;
       if (toward(state, ctl, FRONT.x, FRONT.y)) beat = 'fight1';
@@ -226,27 +225,32 @@ export function runCanonicalCover(world) {
       ctl.aim.y = finalMini.y;
       holdT += 1;
       if (holdT >= 74) beat = 'last';
-    } else { // last
+    } else if (beat === 'last') {
+      // The take's last kill: the mini only.
       ctl.move.x = 0; ctl.move.y = 0;
-      if (!finalMini.dead) {
-        ctl.aim.x = finalMini.x;
-        ctl.aim.y = finalMini.y;
-        ctl.firing = state.scoop > 4;
-      } else if (lastVolleyAt < 0 && state.scoop > 4) {
-        ctl.aim.x = darter.x;
-        ctl.aim.y = darter.y;
-        ctl.firing = true;
-      } else {
-        ctl.firing = false;
-        if (lastVolleyAt < 0) lastVolleyAt = i;
-      }
+      ctl.aim.x = finalMini.x;
+      ctl.aim.y = finalMini.y;
+      ctl.firing = state.scoop > 4;
+      if (finalMini.dead) { beat = 'home2'; homeDraws = state.scoopsDrawn; }
+    } else if (beat === 'home2') {
+      // The trip home: bank the pot, draw full.
+      ctl.firing = false;
+      toward(state, ctl, HOME.x, HOME.y);
+      if (state.scoopsDrawn > homeDraws) { beat = 'stoked'; stokedT = 0; }
+    } else { // stoked: frozen a breath after the draw, flame at full
+      ctl.firing = false;
+      ctl.move.x = 0; ctl.move.y = 0;
+      aimNearest();
+      stokedT += 1;
     }
     world.step(STEP, ctl);
-    if (beat === 'last' && finalMini.dead && lastVolleyAt < 0 && state.embersThrown > thrownBefore) {
-      lastVolleyAt = i;
-    }
     if (state.over) break;
-    if (lastVolleyAt >= 0 && i - lastVolleyAt >= 6) break;
+    if (beat === 'stoked' && stokedT >= 3) break;
+  }
+
+  // Freeze-frame edit: trim the graze stack past four.
+  if (state.floaters.length > 4) {
+    state.floaters = state.floaters.filter((f) => !f.text.startsWith('GRAZE +') && !f.text.startsWith('CHAIN ×'));
   }
 
   state.headline = { text: 'EMBER SURGE', sub: 'SCOOPS DRAW 8 · EVERY THROW PAYS DOUBLE', color: '#ffb02e' };
@@ -287,7 +291,11 @@ export function runCanonicalBoss(world) {
 
   const ctl = { move: { x: 0, y: 0 }, aim: { x: 900, y: 300 }, firing: true, nova: false };
   for (let i = 0; i < BOSS_STEPS; i += 1) {
-    if (i >= 115) {
+    if (i >= 152) {
+      // The charge is spent and the Maw sits in recover: walk north
+      ctl.firing = false;
+      toward(state, ctl, 600, 515);
+    } else if (i >= 115) {
       ctl.firing = false;
       toward(state, ctl, 595, 575);
     } else if (i >= 95) {
@@ -343,8 +351,11 @@ export function stageShot(name, world) {
     state.ledger.chain += 1900;
     state.ledger.surge += 730;
     state.ledger.grazes += 150;
-    state.potBanked += (snap.pot + 6380 - 150);
-    state.potBanks += 9;
+    state.potBanked += (snap.pot + 6380 - 150) + 10400;
+    state.potBanks += 10;
+    state.guardsEarned += 1;
+    state.guardsSpent += 1;
+    state.bestTrip = Math.max(state.bestTrip, 10400);
     state.potSpilled += 150;
     state.pot = 0;
     state.embersThrown += 41;

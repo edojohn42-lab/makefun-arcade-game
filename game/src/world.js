@@ -22,6 +22,9 @@ export const SCOOP_SURGE_CAP = 8;
 export const SCOOP_DRAW_COST = 2;
 export const REKINDLE = 6;
 
+/** FLAME GUARD: banking one trip of this much or more wraps THE */
+export const GUARD_BANK_MIN = 10000;
+
 /** How many embers a scoop holds right now (the Surge flares it */
 export function scoopCap(state) {
   return state.surgeT > 0 ? SCOOP_SURGE_CAP : SCOOP_CAP;
@@ -81,6 +84,7 @@ export function createWorld(rng) {
     eventIn: EVENT_FIRST_AT, eventNext: 'emberfall', eventAnnounced: false,
     tideT: 0, tideSpawnT: 0, tideCount: 0, emberfalls: 0, gloomtides: 0,
     dryT: 0, dryBest: 0, bestTrip: 0,
+    guard: false, guardsEarned: 0, guardsSpent: 0,
     ledger: { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0, tide: 0 },
     surgeIn: SURGE_FIRST_AT, surgeT: 0, surgeWindows: 0, surgeKills: 0,
     incidents: [],
@@ -148,6 +152,8 @@ export function createWorld(rng) {
       waveclear: () => [`WAVE ${data.wave} CLEAR · +${data.bonus.toLocaleString('en-US')}`, '#ffb02e', 26],
       bosskill: () => ['THE MAW IS DOWN', '#ffb02e', 34],
       banked: () => [`POT BANKED +${data.amount.toLocaleString('en-US')}`, '#0e7c86', 24],
+      guardup: () => ['FLAME GUARD EARNED', '#ffb02e', 22],
+      guardheld: () => ['FLAME GUARD HELD', '#ffb02e', 24],
       potspill: () => [`POT SPILLED −${data.amount.toLocaleString('en-US')}`, '#e5484d', 24],
       surge: () => ['EMBER SURGE — KILLS PAY DOUBLE', '#ffb02e', 30],
       plate: () => [`PLATE BROKE · ${data.left} OF ${data.of} LEFT`, '#0e7c86', 21],
@@ -257,6 +263,16 @@ export function createWorld(rng) {
   function hurtPlayer(why, actorType) {
     const p = state.player;
     if (p.invulnT > 0 || state.over) return;
+  // FLAME GUARD eats this hit: no life lost, no spill.
+    if (state.guard && state.scoop > 0) {
+      state.guard = false;
+      state.guardsSpent += 1;
+      p.invulnT = 1;
+      say('guardheld', p.x, p.y - 66, {});
+      burst(p.x, p.y, '#ffd76e', 14, 230);
+      cue('hit');
+      return;
+    }
     state.lives -= 1;
     p.invulnT = 2;
     state.lastHurt = why;
@@ -492,6 +508,11 @@ export function createWorld(rng) {
     state.potBanked += amount;
     state.potBanks += 1;
     state.bestTrip = Math.max(state.bestTrip, amount);
+    if (amount >= GUARD_BANK_MIN && !state.guard) {
+      state.guard = true;
+      state.guardsEarned += 1;
+      say('guardup', CORE_X, CORE_Y - 154, {});
+    }
     say('banked', CORE_X, CORE_Y - 84, { amount });
     cue('pickup');
   }
@@ -626,6 +647,7 @@ export function createWorld(rng) {
       eventIn: EVENT_FIRST_AT, eventNext: 'emberfall', eventAnnounced: false,
       tideT: 0, tideSpawnT: 0, tideCount: 0, emberfalls: 0, gloomtides: 0,
       dryT: 0, dryBest: 0, bestTrip: 0,
+      guard: false, guardsEarned: 0, guardsSpent: 0,
       surgeIn: SURGE_FIRST_AT, surgeT: 0, surgeWindows: 0, surgeKills: 0,
       killer: null,
       fireT: 0, novaT: 0, novaFxT: 0, shake: 0, flashT: 0,
