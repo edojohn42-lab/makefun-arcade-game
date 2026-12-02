@@ -71,17 +71,17 @@ function spreadFor(wave) {
 function formationAngle(formation, index, total, rng) {
   const jitter = (rng() - 0.5) * 0.14;
   switch (formation) {
-    case 0: // CROSSFIRE: pulses from the four cardinal
+    case 0:
       return Math.floor(index / 3) * (Math.PI / 2) + jitter;
-    case 1: // PINWHEEL: the gate rotates steadily
+    case 1:
       return index * 0.62 + jitter;
-    case 2: // PINCER: two clusters on opposite sides
+    case 2:
       return (index % 2 === 0 ? -0.7 : Math.PI - 0.7) + Math.floor(index / 2) * 0.09 + jitter;
-    case 3: // SPIRAL: one gate winding slowly all the way
+    case 3:
       return index * ((Math.PI * 2) / Math.max(8, total)) * 1.6 + jitter;
-    case 4: // SPLIT RAIN: a row along the top rim
+    case 4:
       return -Math.PI / 2 + (index / Math.max(1, total - 1) - 0.5) * 1.9 + jitter;
-    default: // MAW ESCORT: everything trails in behind the
+    default:
       return -Math.PI / 2 + (rng() - 0.5) * 1.1;
   }
 }

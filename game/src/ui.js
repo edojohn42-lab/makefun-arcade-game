@@ -1,4 +1,3 @@
-// UI: the HUD the judge's checklist reads (score on top
 
 import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, FONT, TEXT_ROLES, roundRect, text, fitText, drawFoe } from './render.js';
 import { FOE_TYPES, platesLeft, speedNow } from './foes.js';
@@ -36,23 +35,30 @@ function fmtTime(seconds) {
 
 /** The always-on play HUD: the C1 checklist, readable at 768 px. */
 export function drawHUD(ctx, state) {
-  // LIVES — top-left corner on a cream tile: ink words, lantern pips (Fix 6).
   ctx.fillStyle = CREAM;
-  roundRect(ctx, 26, 24, 196, 54, 10);
+  roundRect(ctx, 26, 24, 224, 54, 10);
   ctx.fill();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.5;
-  roundRect(ctx, 26, 24, 196, 54, 10);
+  roundRect(ctx, 26, 24, 224, 54, 10);
   ctx.stroke();
-  text(ctx, 'LIVES', 52, 52, 20, INK, 'left');
+  text(ctx, 'LIVES', 56, 52, 20, INK, 'left');
   for (let i = 0; i < state.lives; i += 1) {
-    ctx.fillStyle = EMBER;
-    roundRect(ctx, 118 + i * 20, 40, 13, 22, 3);
+    const px = 146 + i * 24, py = 66;
+    const fg = ctx.createLinearGradient(px, py - 13, px, py + 2);
+    fg.addColorStop(0, '#ffa02e');
+    fg.addColorStop(1, '#ff7a1a');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.moveTo(px, py + 2);
+    ctx.bezierCurveTo(px - 6.5, py - 3, px - 3.5, py - 8, px, py - 13);
+    ctx.bezierCurveTo(px + 3.5, py - 8, px + 6.5, py - 3, px, py + 2);
     ctx.fill();
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillRect(121 + i * 20, 46, 7, 10);
+    ctx.beginPath();
+    ctx.arc(px, py - 2.5, 1.9, 0, Math.PI * 2);
+    ctx.fill();
   }
-    // SCORE — top centre on a cream tile, the winners' grammar: ink numerals
   ctx.fillStyle = CREAM;
   roundRect(ctx, 508, 14, 264, 76, 10);
   ctx.fill();
@@ -69,7 +75,6 @@ export function drawHUD(ctx, state) {
     pill(ctx, 640 - w / 2, 94, w, 30, PLUM);
     text(ctx, label, 640, 110, 19, PAPER);
   }
-        // THE POT — kill pay waiting unbanked under the score: its value and its
   if (state.pot > 0) {
     const label = `POT ${fmt(state.pot)} AT RISK — BANK AT THE CORE`;
     ctx.font = `900 18px ${FONT}`;
@@ -83,7 +88,6 @@ export function drawHUD(ctx, state) {
     pill(ctx, 640 - w / 2, 129, w, 32, TEAL);
     text(ctx, label, 640, 146, 17, PAPER);
   }
-  // WAVE — top-right on its own cream tile; an active Surge takes the line.
   ctx.fillStyle = CREAM;
   roundRect(ctx, 1058, 24, 196, 54, 10);
   ctx.fill();
@@ -92,12 +96,14 @@ export function drawHUD(ctx, state) {
   roundRect(ctx, 1058, 24, 196, 54, 10);
   ctx.stroke();
   text(ctx, state.wave > 12 ? `WAVE ${state.wave}` : `WAVE ${state.wave} OF 12`, 1156, 44, 20, INK);
-  if (state.surgeT > 0) text(ctx, `EMBER SURGE · 0:${String(Math.ceil(state.surgeT)).padStart(2, '0')}`, 1156, 66, 15, TEXT_ROLES.reward.onPaper);
+  if (state.surgeT > 0) {
+    pill(ctx, 1072, 57, 168, 19, INK);
+    text(ctx, `EMBER SURGE · 0:${String(Math.ceil(state.surgeT)).padStart(2, '0')}`, 1156, 67, 14, TEXT_ROLES.reward.onDark);
+  }
   else text(ctx, state.formation, 1156, 66, 15, PLUM);
   // THE MAW — boss health under the pot while it lives, rank in its name.
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   if (maw) {
-        // The boss's name stands on its own ink pill
     pill(ctx, 462, 166, 356, 32);
     text(ctx, maw.rank ? `THE MAW · RANK ${rankRoman(maw.rank)}` : 'THE MAW', 640, 183, 18, TEXT_ROLES.danger.onDark);
     ctx.fillStyle = 'rgba(43,33,53,0.25)';
@@ -112,17 +118,14 @@ export function drawHUD(ctx, state) {
   if (state.player.lensT > 0) timers.push(['LENS · DAMAGE ×2', state.player.lensT, TEAL]);
   if (state.player.chargeT > 0) timers.push(['OVERCHARGE', state.player.chargeT, PLUM]);
   timers.forEach(([labelText, seconds, color], i) => timerPill(ctx, 26, 690 - i * 40, labelText, seconds, color));
-  // Scrap below the spendable threshold: a plain counter in the same stack.
   if (state.scrap > 0 && state.scrap < REPAIR_COST) {
     pill(ctx, 26, 690 - timers.length * 40, 216, 34, '#c9973f');
     text(ctx, `SCRAP ×${state.scrap}`, 134, 690 - timers.length * 40 + 18, 16, PAPER);
   }
-        // The two-use choice slip: the moment scrap can buy either future
   if (state.scrap >= REPAIR_COST) {
     pill(ctx, 370, 648, 540, 34, PLUM);
     text(ctx, `SCRAP ×${state.scrap} — R · REPAIR +${REPAIR_AMOUNT} CORE (${REPAIR_COST}) · F · OVERCHARGE (${OVERCHARGE_COST})`, 640, 666, 15, PAPER);
   }
-        // Throw + Scatter + the scoop — bottom-right.
   pill(ctx, 1004, 662, 250, 68);
   text(ctx, `${state.weapon === 'flare' ? '1' : '2'} · ${WEAPONS[state.weapon].name}`, 1129, 682, 19, PAPER);
   text(ctx, `SCOOP ${state.scoop}/${scoopCap(state)}`, 1129, 703, 16, state.scoop > 0 ? TEXT_ROLES.ok.onDark : TEXT_ROLES.danger.onDark);
@@ -131,16 +134,14 @@ export function drawHUD(ctx, state) {
     text(ctx, `SCATTER ${Math.round((1 - state.novaT / NOVA_COOLDOWN) * 100)}%`, 1129, 722, 14, AMBER);
   }
   drawIntent(ctx, state);
-  // CORE — bottom centre, the number the whole game defends.
-  text(ctx, 'CORE', 640, 692, 17, PLUM);
+  text(ctx, 'CORE', 356, 713, 16, PAPER, 'right');
   ctx.fillStyle = 'rgba(43,33,53,0.28)';
-  roundRect(ctx, 370, 704, 540, 22, 11);
+  roundRect(ctx, 370, 702, 540, 22, 11);
   ctx.fill();
   const coreColor = state.core > 50 ? EMBER : state.core > 25 ? '#ff8c1a' : RED;
   ctx.fillStyle = coreColor;
-  if (state.core > 0) { roundRect(ctx, 370, 704, 540 * (state.core / 100), 22, 11); ctx.fill(); }
-  text(ctx, `${Math.ceil(state.core)}%`, 640, 716, 17, PAPER);
-  // The counted manifest strip along the bottom edge.
+  if (state.core > 0) { roundRect(ctx, 370, 702, 540 * (state.core / 100), 22, 11); ctx.fill(); }
+  text(ctx, `${Math.ceil(state.core)}%`, 896, 714, 16, PAPER, 'right');
   ctx.fillStyle = INK;
   ctx.fillRect(10, 758, 1260, 32);
   fitText(ctx, MANIFEST, 640, 775, 16, 1230, CREAM);
@@ -155,7 +156,6 @@ export function drawIntent(ctx, state) {
   line.y = 131;
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   if (maw) {
-    // The boss's whole progress story in one line: rank, plates, then intent.
     if (maw.plates > 0) line(`MAW RANK ${rankRoman(maw.rank)} · PLATES ${platesLeft(maw)} OF ${maw.plates}`, PAPER);
     let bossLine;
     let bossColor = PAPER;
@@ -164,7 +164,6 @@ export function drawIntent(ctx, state) {
     else if (maw.mode === 'charge') { bossLine = 'MAW IS CHARGING!'; bossColor = TEXT_ROLES.danger.onDark; }
     else bossLine = `MAW RECOVERS ${Math.max(0, maw.modeT).toFixed(1)} S`;
     line(bossLine, bossColor);
-    // A bite is stolen ammo now: the Maw eats the magazine itself.
     line('BITES STEAL YOUR FLAME', TEXT_ROLES.danger.onDark);
   } else {
     const nextBoss = Object.keys(BOSS_WAVES).map(Number).find((n) => n > state.wave);
@@ -180,14 +179,12 @@ export function drawIntent(ctx, state) {
   }
   if (!Number.isFinite(breach)) line('CORE SAFE — FOR NOW', TEXT_ROLES.ok.onDark);
   else {
-    // Danger gets a pill, not a colour (Rule 10): white words on solid red.
     ctx.fillStyle = RED;
     roundRect(ctx, 1004, line.y - 12, 242, 25, 7);
     ctx.fill();
     fitText(ctx, `CORE BREACH IN ${Math.max(0, breach).toFixed(0)} S`, 1014, line.y + 1, 17, 222, PAPER, 'left');
     line.y += 27;
   }
-  // The Surge line: the hot window's countdown, priced in its own words.
   if (state.surgeT > 0) line(`SURGE ${Math.ceil(state.surgeT)} S · PAY ×2 · FOES HASTEN`, TEXT_ROLES.reward.onDark);
   else line(`EMBER SURGE IN ${Math.max(0, Math.ceil(state.surgeIn))} S`, AMBER);
 }
@@ -204,7 +201,7 @@ function answerStatus(state, type) {
       ? ['ANSWERED', true]
       : [`UNANSWERED · SCATTER IN ${Math.ceil(state.novaT)} S`, false];
   }
-  return ['ANSWERED', true]; // every other counter is a throw Wick already owns
+  return ['ANSWERED', true];
 }
 
 /** The wave bill: the planning ledger shown before each wave (and on B) */
@@ -226,7 +223,6 @@ export function drawBill(ctx, state, live) {
   const totalBite = queue.reduce((sum, e) => sum + FOE_TYPES[e.type].bite, 0);
   const lastAt = queue.length ? Math.max(...queue.map((e) => e.at)) : 0;
   text(ctx, `${queue.length} GLOOMS INBOUND · ${Object.keys(kinds).length} KINDS · ${maw ? `THE MAW RANK ${rankRoman(maw.rank)} ABOARD · PLATES ${platesLeft(maw)} OF ${maw.plates}` : 'NO BOSS'} · CLEAR BONUS +${fmt(250 * state.wave)}`, 40, 130, 16, PLUM, 'left');
-  // Timeline: one dot per inbound Gloom, at its second.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -277,7 +273,7 @@ export function drawTitle(ctx, state, best) {
   lamp.addColorStop(1, 'rgba(74, 43, 92, 0.07)');
   ctx.fillStyle = lamp;
   ctx.fillRect(10, 10, 1260, 780);
-  text(ctx, 'A LANTERN-BOT ARENA DEFENCE', 640, 52, 17, TEAL);
+  text(ctx, 'A CANDLE GOLEM ARENA DEFENCE', 640, 52, 17, TEAL);
   const titleGrad = ctx.createLinearGradient(0, 72, 0, 144);
   titleGrad.addColorStop(0, '#4a3560');
   titleGrad.addColorStop(0.55, INK);
@@ -349,7 +345,6 @@ export function drawTitle(ctx, state, best) {
     ctx.fill();
     drawFoe(ctx, state, foe);
     text(ctx, def.name, cx, 478, 20, INK);
-        // Card lines are auto-fit to the card's measure: no word ever spills past
     fitText(ctx, type === 'maw' ? `BASE ${fmt(def.score)} · STEALS FLAME` : `BASE ${fmt(def.score)} · BITE ${def.bite}`, cx, 502, 14, 208, PLUM);
     text(ctx, 'COUNTER', cx, 523, 12, TEAL);
     fitText(ctx, def.answer, cx, 540, 14, 208, TEAL);
@@ -393,7 +388,6 @@ function drawLastMoment(ctx, state, x, y, w, h) {
   ctx.stroke();
   const mapX = (wx) => x + (wx / 1280) * w;
   const mapY = (wy) => y + ((wy - 60) / 740) * h;
-  // The Core and its graze ring.
   ctx.strokeStyle = 'rgba(14, 124, 134, 0.6)';
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 5]);
@@ -405,7 +399,6 @@ function drawLastMoment(ctx, state, x, y, w, h) {
   ctx.beginPath();
   ctx.arc(mapX(state.coreX), mapY(state.coreY), 9, 0, Math.PI * 2);
   ctx.fill();
-  // The surviving Glooms, as ember-seamed silhouettes.
   for (const foe of state.foes) {
     if (foe.dead) continue;
     ctx.fillStyle = INK;
@@ -417,7 +410,6 @@ function drawLastMoment(ctx, state, x, y, w, h) {
     ctx.arc(mapX(foe.x), mapY(foe.y) + Math.max(4, foe.r * 0.22) * 0.5, 2, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Wick, the brightest mark in the frame.
   ctx.fillStyle = '#fffdf4';
   ctx.beginPath();
   ctx.arc(mapX(state.player.x), mapY(state.player.y), 8, 0, Math.PI * 2);
@@ -425,7 +417,6 @@ function drawLastMoment(ctx, state, x, y, w, h) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
   ctx.stroke();
-  // The killer, circled and named.
   if (state.killer) {
     const kx = mapX(state.killer.x);
     const ky = mapY(state.killer.y);
@@ -443,7 +434,7 @@ function drawLastMoment(ctx, state, x, y, w, h) {
 export function drawGameOver(ctx, state, best) {
   ctx.fillStyle = 'rgba(46, 14, 20, 0.97)';
   ctx.fillRect(10, 10, 1260, 780);
-        // The ledger is lit like a document under a lamp: warm at the head of the
+  // The ledger is lit like a document under a lamp: warm at the head of the
   const lamp = ctx.createRadialGradient(430, 120, 40, 430, 120, 820);
   lamp.addColorStop(0, 'rgba(255, 150, 70, 0.14)');
   lamp.addColorStop(0.55, 'rgba(255, 150, 70, 0.03)');
@@ -452,7 +443,6 @@ export function drawGameOver(ctx, state, best) {
   ctx.fillRect(10, 10, 1260, 780);
   text(ctx, 'GAME OVER', 44, 66, 54, PAPER, 'left');
   text(ctx, state.overReason, 44, 108, 24, AMBER, 'left');
-    // The final score stands on a cream tile, ink numerals
   ctx.fillStyle = CREAM;
   roundRect(ctx, 936, 20, 300, 128, 10);
   ctx.fill();
@@ -465,7 +455,6 @@ export function drawGameOver(ctx, state, best) {
   if (state.score >= best && state.score > 0) text(ctx, '· NEW BEST ·', 1220, 132, 15, TEXT_ROLES.ok.onPaper, 'right');
   text(ctx, `WAVE ${state.wave > 12 ? `${state.wave} · OVERTIME` : `${state.wave} OF 12`} · TIME HELD ${fmtTime(state.finalTime ?? state.time)} · ACCURACY ${state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100))}%`, 44, 140, 16, CREAM, 'left');
 
-    // The ledger itself is a parchment document on the maroon ground (v6)
   ctx.fillStyle = PAPER;
   roundRect(ctx, 28, 158, 794, 592, 12);
   ctx.fill();
@@ -516,10 +505,8 @@ export function drawGameOver(ctx, state, best) {
     }
   }
   text(ctx, `GROSS ${fmt(gross)} − SPILLED ${fmt(state.potSpilled)} − IN THE MAW ${fmt(state.mawTheft)} = FINAL ${fmt(state.score)}`, 44, 556, 18, INK, 'left');
-  // The shuttle's own bookkeeping: how the flame was carried all run.
   text(ctx, `EMBERS THROWN ${fmt(state.embersThrown)} · SCOOPS DRAWN ${fmt(state.scoopsDrawn)} · SCOOPS SPILLED ${fmt(state.scoopsSpilled)} · TRIPS HOME ${fmt(state.tripsHome)}`, 44, 582, 18, PLUM, 'left');
 
-    // Right column: its own parchment panel — the framed last moment
   ctx.fillStyle = PAPER;
   roundRect(ctx, 838, 158, 414, 452, 12);
   ctx.fill();
@@ -539,11 +526,9 @@ export function drawGameOver(ctx, state, best) {
     if (feat.earned(state)) { ctx.fillStyle = AMBER; ctx.fill(); }
     else { ctx.strokeStyle = 'rgba(43,33,53,0.45)'; ctx.lineWidth = 2; ctx.stroke(); }
   });
-        // The theft's ledger and the measured stats: what the Maw took
   fitText(ctx, `MAW THEFT — ${fmt(state.mawStolenPot)} POT · ${fmt(state.mawStolenEmbers)} EMBERS · ${fmt(state.embersRecovered)} BACK`, 854, 552, 16, 384, PLUM, 'left');
   text(ctx, `DRY STREAK ${(Math.round(state.dryBest * 10) / 10).toFixed(1)} S · BEST TRIP ${fmt(state.bestTrip)}`, 854, 578, 16, PLUM, 'left');
 
-  // The cause list: the incident log's last entries, numbered, newest last.
   text(ctx, 'WHY IT ENDED — THE CAUSE LIST', 44, 612, 20, INK, 'left');
   const causes = state.incidents.slice(-5);
   if (causes.length === 0) text(ctx, 'NO BITES, NO HURTS — THE RUN SIMPLY STOPPED.', 44, 638, 17, INK, 'left');
@@ -551,7 +536,7 @@ export function drawGameOver(ctx, state, best) {
     const y = 638 + i * 25;
     const cost = inc.kind === 'BITE' ? `−${inc.cost} CORE` : '−1 LIFE';
     const pot = inc.potLost > 0 ? ` · POT −${fmt(inc.potLost)}` : '';
-    text(ctx, `${i + 1} · WAVE ${inc.wave} · ${inc.actor} ${inc.kind === 'BITE' ? 'BIT THE CORE' : 'RAMMED WICK'} · ${cost}${pot}`, 44, y, 17, INK, 'left');
+    text(ctx, `${i + 1} · WAVE ${inc.wave} · ${inc.actor} ${inc.kind === 'BITE' ? 'BIT THE CORE' : 'RAMMED THE TALLER'} · ${cost}${pot}`, 44, y, 17, INK, 'left');
   });
 
     // The restart is a button too: reward-yellow pill, ink words
@@ -612,7 +597,6 @@ export function drawDashboard(ctx, state) {
   text(ctx, grade, 1176, 96, 68, PAPER);
   text(ctx, 'RUN GRADE', 1176, 168, 14, PLUM);
   text(ctx, nextStep ? `${pts} PTS · ${nextStep[0]} AT ${nextStep[1]}` : `${pts} PTS · TOP GRADE`, 1108, 168, 14, PLUM, 'right');
-    // Wave ladder, left: one row per wave, from the log where the run has
   text(ctx, 'WAVE LADDER', 40, 196, 18, PLUM, 'left');
   for (let n = 1; n <= WAVE_COUNT; n += 1) {
     const y = 226 + (n - 1) * 35;
@@ -646,7 +630,6 @@ export function drawDashboard(ctx, state) {
     text(ctx, feat.name, 842, y, 16, earned ? INK : 'rgba(43,33,53,0.55)', 'left');
     text(ctx, feat.desc, 1240, y, 14, earned ? PLUM : 'rgba(43,33,53,0.55)', 'right');
   });
-        // Run totals, bottom-right — including the pot's two fates and the
   pill(ctx, 812, 508, 428, 160);
   const accuracy = state.shotsFired === 0 ? 0 : Math.min(100, Math.round((state.shotsHit / state.shotsFired) * 100));
   const closest = Number.isFinite(state.closestGrazePx) ? `${state.closestGrazePx} PX` : '—';

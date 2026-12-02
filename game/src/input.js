@@ -10,7 +10,7 @@ export const ACTION_CAMPAIGN = 64;
 export const ACTION_BILL = 128;
 export const ACTION_OVERCHARGE = 256;
 
-/** Keys that steer Wick, by code: WASD and the arrow keys. */
+/** Keys that steer THE TALLER, by code: WASD and the arrow keys. */
 const MOVE_KEYS = {
   KeyW: [0, -1], ArrowUp: [0, -1],
   KeyS: [0, 1], ArrowDown: [0, 1],
@@ -42,7 +42,7 @@ export function createInput(canvas, toWorld) {
   window.addEventListener('keydown', (event) => {
     if (MOVE_KEYS[event.code] || ACTION_KEYS[event.code]) event.preventDefault();
     if (!event.repeat && ACTION_KEYS[event.code]) actions |= ACTION_KEYS[event.code];
-    if (event.code === 'Space' && !event.repeat) actions |= ACTION_CONFIRM; // Space also starts/restarts from menus
+    if (event.code === 'Space' && !event.repeat) actions |= ACTION_CONFIRM;
     held.add(event.code);
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
@@ -69,7 +69,7 @@ export function createInput(canvas, toWorld) {
       if (x !== 0 && y !== 0) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
       return { x, y };
     },
-    /** Wick's aim point in world coordinates (centre of the arena until the */
+    /** THE TALLER's aim point in world coordinates (centre of the arena until the */
     aim() {
       if (mouseClient === null) return { x: 640, y: 300 };
       return toWorld(mouseClient.x, mouseClient.y);

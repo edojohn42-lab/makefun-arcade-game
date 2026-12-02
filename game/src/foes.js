@@ -1,4 +1,3 @@
-// Foes: the five Glooms — what each one is (the table)
 
 /** The five Glooms. `answer` is the counter each foe */
 export const FOE_TYPES = {
@@ -30,14 +29,12 @@ export function createFoe(state, type, angle, hp) {
     r: def.r,
     hp: hp ?? def.hp,
     maxHp: hp ?? def.hp,
-    phase: angle * 7 % (Math.PI * 2), // wobble offset, from the spawn angle: determi
+    phase: angle * 7 % (Math.PI * 2),
     labelT: 0,
     flashT: 0,
-                                // Tide flag (a Gloomtide Gloom pays +50%) and the Maw's
     tide: false,
     stolen: 0,
     stolenPot: 0,
-                                // Maw-only behaviour state. Rank and plates are set by
     mode: 'stalk',
     modeT: 0,
     chargeX: 0,
@@ -82,7 +79,6 @@ export function updateFoe(state, foe, dt, fx) {
   let tx = state.coreX;
   let ty = state.coreY;
   if (foe.type === 'darter') {
-        // Weave: aim at a point swung side to side across the
     foe.phase += dt * 5.2;
     const px = -(state.coreY - foe.y);
     const py = state.coreX - foe.x;
@@ -112,7 +108,6 @@ function updateMaw(state, foe, dt, fx, distCore) {
   }
   switch (foe.mode) {
     case 'stalk': {
-            // Close to a 265 px ring around the Core
       if (distCore > 265) stepToward(state, foe, dt, state.coreX, state.coreY, speedNow(state, foe));
       else {
         foe.phase += dt * 0.25;
@@ -128,7 +123,6 @@ function updateMaw(state, foe, dt, fx, distCore) {
       break;
     }
     case 'telegraph': {
-            // The aim locks onto where Wick stands as the ring fills
       foe.chargeX = p.x;
       foe.chargeY = p.y;
       if (foe.modeT <= 0) { foe.mode = 'charge'; foe.modeT = 0.55; fx.cue('charge'); }
@@ -141,7 +135,6 @@ function updateMaw(state, foe, dt, fx, distCore) {
       if (before > foe.r * 0.8 && after <= foe.r * 0.8 + p.r) fx.hurtPlayer('THE MAW RAN YOU DOWN', foe.type);
       foe.x = Math.min(1210, Math.max(70, foe.x));
       foe.y = Math.min(716, Math.max(120, foe.y));
-                                                // A charge Wick dodges from the cradle can carry the Maw
       if (Math.hypot(state.coreX - foe.x, state.coreY - foe.y) < state.coreR + foe.r * 0.55) {
         fx.biteCore(foe);
         foe.mode = 'recover';

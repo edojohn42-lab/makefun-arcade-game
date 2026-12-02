@@ -1,4 +1,4 @@
-// Weapons: Wick's two throws and the Scatter
+// Weapons: THE TALLER's two throws and the Scatter
 
 export const WEAPONS = {
   flare: { name: 'FLARE SCOOP', hint: 'SPRAY THE SWARM · 1 EMBER', rate: 0.14, speed: 740, life: 0.55, cost: 1 },
@@ -10,7 +10,7 @@ export const NOVA_DAMAGE = 3;
 export const NOVA_COOLDOWN = 6;
 
 export const POWERUPS = {
-  oil:   { name: 'OIL',   tag: 'WICK RUNS FASTER · 12 S', seconds: 12 },
+  oil:   { name: 'OIL',   tag: 'THE TALLER RUNS FASTER · 12 S', seconds: 12 },
   lens:  { name: 'LENS',  tag: 'DOUBLE DAMAGE · 12 S',    seconds: 12 },
   heart: { name: 'HEART', tag: '+1 LIFE',                 seconds: 0 },
 };
@@ -68,7 +68,7 @@ export function fireScatter(state, fx) {
   state.embersThrown += n;
   state.novaT = NOVA_COOLDOWN;
   state.novaFxT = 0.35;
-  state.stopT = Math.max(state.stopT, 0.09); // hit-stop: the blast lands in the body
+  state.stopT = Math.max(state.stopT, 0.09);
   for (const foe of [...state.foes]) {
     if (Math.hypot(foe.x - p.x, foe.y - p.y) < NOVA_RADIUS + foe.r * 0.5) {
       fx.hitFoe(foe, { dmg: damageNow(state, NOVA_DAMAGE), kind: 'nova' });
@@ -114,7 +114,7 @@ export function spawnDrop(state, kind, x, y, angle) {
   return drop;
 }
 
-/** Advance drops: drift, settle, expire; report a pickup when Wick reaches */
+/** Advance drops: drift, settle, expire; report a pickup when THE TALLER reaches */
 export function updateDrops(state, dt, fx) {
   const p = state.player;
   const kept = [];

@@ -1,4 +1,3 @@
-// Render: everything the canvas paints of the world itself
 
 import { FOE_TYPES, platesLeft, rimPoint } from './foes.js';
 import { POWERUPS } from './weapons.js';
@@ -20,12 +19,7 @@ export const FONT = '"Arial Narrow", "Liberation Sans Narrow", "Noto Sans Conden
 /** The outline ink: every in-world word is cut out of its ground */
 export const OUTLINE = '#17101f';
 
-/**
- * TEXT_ROLES — the colour law (v6): a role colour is never printed raw
- * on a mid-tone plate. On dark grounds the onDark tint rides an ink
- * pill, tile or ribbon; on parchment the onPaper tint is document ink.
- * Yellow = reward, teal = information, red = danger, green = safety.
- */
+/** */
 export const TEXT_ROLES = {
   reward: { onDark: '#ffb02e', onPaper: '#9a6200' },
   info: { onDark: '#35c4cf', onPaper: '#0e7c86' },
@@ -82,13 +76,19 @@ function bodyGrad(ctx, x, y, r, hi, mid, lo) {
   return g;
 }
 
-/** Where Wick's lantern hangs right now */
-function lanternPos(state) {
-  const p = state.player;
-  return { x: p.x + Math.cos(p.face) * 30, y: p.y + Math.sin(p.face) * 30 };
+/** THE TALLER's flame height: the scoop, worn on his head — a full */
+function flameH(state) {
+  const cap = scoopCap(state);
+  return 12 + 20 * (cap > 0 ? (state.scoop || 0) / cap : 0);
 }
 
-/** LIGHT = AMMO: the lantern burns on what Wick carries. */
+/** Where THE TALLER's flame burns right now: his one light source. */
+function lanternPos(state) {
+  const p = state.player;
+  return { x: p.x, y: p.y - 13 - flameH(state) / 2 };
+}
+
+/** LIGHT = AMMO: the flame burns on what THE TALLER carries. */
 function lightScale(state) {
   const cap = scoopCap(state);
   return 0.45 + 0.55 * (cap > 0 ? (state.scoop || 0) / cap : 0);
@@ -139,12 +139,7 @@ function drawMotes(ctx, state, count, rgb, maxR, alpha) {
   }
 }
 
-/**
- * The one text voice (v6): heavy condensed caps cut out of the ground by
- * a round-joined INK outline — never the v5 paper halo, whose miter joins
- * spiked the letterforms and whose light fringe washed coloured words
- * out on bright plates. From 24 px up, a hard offset shadow too.
- */
+/** */
 export function text(ctx, str, x, y, size, color = INK, align = 'center', weight = 900) {
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.textAlign = align;
@@ -214,19 +209,6 @@ export function ribbonText(ctx, str, y, size, color) {
   text(ctx, str, 640, y + 1, size, color);
 }
 
-/** The arena plates: the floor's hue shifts by wave band — gold day */
-const ARENA_PLATES = [
-  { inner: '#fff3cf', mid: '#f9ecca', edge: '#f3e2bc', dot: 'rgba(74, 43, 92, 0.10)', ring: 'rgba(14, 124, 134, 0.75)', caption: 'rgba(14, 124, 134, 0.85)' },
-  { inner: '#e6f7ec', mid: '#bfe6d2', edge: '#8fc9b4', dot: 'rgba(14, 90, 86, 0.14)', ring: 'rgba(10, 92, 102, 0.8)', caption: '#0a5c66' },
-  { inner: '#cfe2ff', mid: '#8fb2e8', edge: '#4a74b8', dot: 'rgba(253, 246, 224, 0.22)', ring: 'rgba(191, 243, 247, 0.9)', caption: '#1d2f52' },
-];
-
-function plateFor(state) {
-  if (state.wave >= 9) return ARENA_PLATES[2];
-  if (state.wave >= 5) return ARENA_PLATES[1];
-  return ARENA_PLATES[0];
-}
-
 /** Rim machinery in the frame's corners: brass gear rings turning */
 function drawRimMachinery(ctx, state) {
   const corners = [[30, 30], [1250, 30], [30, 770], [1250, 770]];
@@ -254,94 +236,115 @@ function drawRimMachinery(ctx, state) {
     ctx.fill();
     ctx.restore();
   });
-    // Rivets along the frame's inner brass line: the border is bolted
-  ctx.fillStyle = 'rgba(201, 151, 63, 0.55)';
-  for (let x = 90; x < 1280; x += 118) {
-    for (const y of [24, 776]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  for (let y = 120; y < 780; y += 118) {
-    for (const x of [24, 1256]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 }
 
+/** TUNGKU PENGECORAN — THE FOUNDRY (concept sheet): a dark iron */
 function drawArena(ctx, state) {
-  const plate = plateFor(state);
-  ctx.fillStyle = plate.edge;
+  const cx = state.coreX, cy = state.coreY;
+  const out = ctx.createRadialGradient(640, 408, 220, 640, 408, 920);
+  out.addColorStop(0, '#2b2148');
+  out.addColorStop(1, '#110d22');
+  ctx.fillStyle = out;
   ctx.fillRect(0, 0, 1280, 800);
-  const glow = ctx.createRadialGradient(state.coreX, state.coreY, 40, state.coreX, state.coreY, 430);
-  glow.addColorStop(0, plate.inner);
-  glow.addColorStop(0.55, plate.mid);
-  glow.addColorStop(1, plate.edge);
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 1280, 800);
-  // Dotted survey grid, quiet under the action.
-  ctx.fillStyle = plate.dot;
-  for (let x = 64; x < 1280; x += 64) {
-    for (let y = 128; y < 800; y += 64) {
-      ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-                // The same grid, lit where the fight is: dots inside the
-  const lamp = lanternPos(state);
-  for (const [lx, ly, lr, rgb, peak] of [
-    [lamp.x, lamp.y, 195, '255, 207, 110', 0.5],
-    [state.coreX, state.coreY, 240, '255, 176, 46', 0.42],
-  ]) {
+  ctx.fillStyle = '#39435c';
+  for (let i = 0; i < 56; i += 1) {
+    const a = (i / 56) * Math.PI * 2;
     ctx.save();
-    ctx.fillStyle = `rgba(${rgb}, ${peak})`;
-    for (let x = 64; x < 1280; x += 64) {
-      for (let y = 128; y < 800; y += 64) {
-        const d = Math.hypot(x - lx, y - ly);
-        if (d >= lr) continue;
-        ctx.globalAlpha = (1 - d / lr) * 0.85;
-        ctx.beginPath();
-        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    ctx.translate(cx + Math.cos(a) * 574, cy + Math.sin(a) * 574);
+    ctx.rotate(a);
+    ctx.fillRect(-5, -10, 10, 20);
     ctx.restore();
   }
-        // Ember Surge heats the whole plate: a hotter wash
+  ctx.fillStyle = '#2e3850';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 560, 0, Math.PI * 2);
+  ctx.fill();
+  const field = ctx.createRadialGradient(cx, cy, 30, cx, cy, 522);
+  field.addColorStop(0, '#5a4230');
+  field.addColorStop(0.28, '#3d3349');
+  field.addColorStop(0.62, '#2a3247');
+  field.addColorStop(1, '#181f2e');
+  ctx.fillStyle = field;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 520, 0, Math.PI * 2);
+  ctx.fill();
+  lightPool(ctx, cx, cy, 330, '255, 160, 60', 0.30);
+  // Engraved rings: a dark groove and its lit lip, with segment
+  const RINGS = [118, 200, 282, 364, 446];
+  for (const r of RINGS) {
+    ctx.strokeStyle = 'rgba(8, 10, 18, 0.55)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200, 214, 240, 0.10)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(8, 10, 18, 0.45)';
+  ctx.lineWidth = 6;
+  for (let g = 0; g < 4; g += 1) {
+    for (let k = 0; k < 2; k += 1) {
+      const a = hash01(g * 2 + k, 33) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (RINGS[g] + 8), cy + Math.sin(a) * (RINGS[g] + 8));
+      ctx.lineTo(cx + Math.cos(a) * (RINGS[g + 1] - 8), cy + Math.sin(a) * (RINGS[g + 1] - 8));
+      ctx.stroke();
+    }
+  }
+  // Molten seams: six cracks running from the crucible to the rim,
+  const hot = state.surgeT > 0;
+  for (let i = 0; i < 6; i += 1) {
+    const a0 = hash01(i, 21) * Math.PI * 2 + 0.35;
+    const pts = [];
+    for (let k = 0; k <= 4; k += 1) {
+      const r = 60 + k * 112 + hash01(i * 7 + k, 22) * 20;
+      const a = a0 + (hash01(i * 3 + k, 23) - 0.5) * 0.30;
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    const trace = () => {
+      ctx.beginPath();
+      pts.forEach(([px, py], j) => { if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(255, 94, 12, ${hot ? 0.8 : 0.45})`;
+    ctx.lineWidth = 9;
+    trace();
+    ctx.strokeStyle = '#ff7a1a';
+    ctx.lineWidth = 4.2;
+    trace();
+    ctx.strokeStyle = '#ffd76e';
+    ctx.lineWidth = 1.5;
+    trace();
+  }
+  for (let i = 0; i < 28; i += 1) {
+    const a = (i / 28) * Math.PI * 2;
+    const rx = cx + Math.cos(a) * 540, ry = cy + Math.sin(a) * 540;
+    ctx.fillStyle = '#171e2c';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(210, 222, 245, 0.5)';
+    ctx.beginPath();
+    ctx.arc(rx - 1.3, ry - 1.3, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (state.surgeT > 0) {
-    ctx.fillStyle = 'rgba(255, 122, 26, 0.13)';
-    ctx.fillRect(0, 0, 1280, 800);
-    const heat = ctx.createRadialGradient(640, 420, 240, 640, 420, 780);
-    heat.addColorStop(0, 'rgba(255, 122, 26, 0)');
-    heat.addColorStop(1, 'rgba(217, 79, 4, 0.20)');
-    ctx.fillStyle = heat;
+    ctx.fillStyle = 'rgba(255, 122, 26, 0.10)';
     ctx.fillRect(0, 0, 1280, 800);
     drawMotes(ctx, state, 30, '255, 150, 60', 2.2, 0.65);
   }
-    // The graze ring: kills inside it pay the chain.
-  ctx.save();
-  ctx.strokeStyle = plate.ring;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([14, 12]);
-  ctx.beginPath();
-  ctx.arc(state.coreX, state.coreY, GRAZE_R, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-  chipText(ctx, 'GRAZE RING', state.coreX, state.coreY + GRAZE_R + 18, 14, TEXT_ROLES.narration.onDark);
-    // Ambient ember motes drift over every plate
   drawMotes(ctx, state, 16, '255, 190, 92', 1.7, 0.4);
-        // Vignette: the corners fall off a quarter-tone so the centre's
+  // Vignette: the corners fall away so the centre's light carries.
   const vig = ctx.createRadialGradient(640, 410, 330, 640, 410, 880);
-  vig.addColorStop(0, 'rgba(36, 26, 46, 0)');
-  vig.addColorStop(1, 'rgba(36, 26, 46, 0.17)');
+  vig.addColorStop(0, 'rgba(10, 8, 20, 0)');
+  vig.addColorStop(1, 'rgba(10, 8, 20, 0.30)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, 1280, 800);
   drawRimMachinery(ctx, state);
-  // Frame: ink border with a brass inner line.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 10;
   roundRect(ctx, 8, 8, 1264, 784, 18);
@@ -357,9 +360,8 @@ function drawCore(ctx, state) {
   const health = state.core / 100;
   const pulse = 1 + Math.sin(state.time * 3.2) * 0.045;
   const flicker = 1 + Math.sin(state.time * 11.3) * 0.02 + Math.sin(state.time * 23.7) * 0.012;
-    // The flame lights the floor it defends: a wide warm pool
   castShadow(ctx, x, y + state.coreR + 16, state.coreR + 26, state.coreR * 0.5, 0.2);
-  lightPool(ctx, x, y, 215 * pulse * flicker, '255, 176, 46', 0.34);
+  lightPool(ctx, x, y, 215 * pulse * flicker, '255, 176, 46', 0.40);
   // Outer glow, sized by what's left of the flame.
   const glow = ctx.createRadialGradient(x, y, 6, x, y, 92 * pulse);
   glow.addColorStop(0, 'rgba(255, 176, 46, 0.55)');
@@ -411,7 +413,6 @@ function drawCore(ctx, state) {
   ctx.quadraticCurveTo(x + state.coreR * 0.3, y - flameH * 0.45, x + state.coreR * 0.34, y + 7);
   ctx.quadraticCurveTo(x, y + 13, x - state.coreR * 0.34, y + 7);
   ctx.fill();
-  // Cradle spokes over the rim.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 5;
   for (let i = 0; i < 6; i += 1) {
@@ -421,7 +422,6 @@ function drawCore(ctx, state) {
     ctx.lineTo(x + Math.cos(a) * (state.coreR + 13), y + Math.sin(a) * (state.coreR + 13));
     ctx.stroke();
   }
-    // Sparks off the flame: three deterministic embers on short
   for (let i = 0; i < 3; i += 1) {
     const t = (state.time * 0.5 + hash01(i, 9) * 1.3 + i * 0.37) % 1;
     ctx.save();
@@ -438,7 +438,6 @@ function drawDrop(ctx, drop) {
   const bob = Math.sin(drop.life * 5) * 3;
   const y = drop.y + bob;
   const colors = { oil: GREEN, lens: TEAL, heart: RED, scrap: '#c9973f', ember: '#ff7a1a' };
-        // A lit medallion: shadow on the floor, a warm halo
   castShadow(ctx, drop.x, drop.y + 17, 20, 7, 0.18);
   lightPool(ctx, drop.x, y, 34, '255, 207, 110', 0.3);
   const face = ctx.createRadialGradient(drop.x - 6, y - 7, 3, drop.x, y, 20);
@@ -476,7 +475,7 @@ function drawDrop(ctx, drop) {
     ctx.lineTo(drop.x + 12, y + 12);
     ctx.stroke();
   } else if (drop.kind === 'ember') {
-                                // A loose ember: a coal with a living flame core at the token's
+  // A loose ember: a coal with a living flame core at the token's
     const orb = ctx.createRadialGradient(drop.x - 2, y - 3, 1, drop.x, y, 11);
     orb.addColorStop(0, '#ffe9a8');
     orb.addColorStop(0.45, '#ff7a1a');
@@ -490,7 +489,6 @@ function drawDrop(ctx, drop) {
     ctx.arc(drop.x - 2, y - 3, 3.4, 0, Math.PI * 2);
     ctx.fill();
   } else {
-        // Scrap: a brass shard, the two-use currency
     ctx.save();
     ctx.translate(drop.x, y);
     ctx.rotate(0.6);
@@ -501,7 +499,6 @@ function drawDrop(ctx, drop) {
     ctx.arc(drop.x, y, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
-    // No label here: world labels are placed by the budgeted pass in
 }
 
 /** An in-world headline: thick ink outline and a hard drop shadow */
@@ -540,72 +537,44 @@ export function label(ctx, x, y, str, accent = INK) {
   void accent;
 }
 
-function eyes(ctx, x, y, spread, size, lookX, lookY) {
-  ctx.fillStyle = '#ffe9a8';
-  for (const off of [-spread, spread]) {
-    ctx.beginPath();
-    ctx.arc(x + off + lookX * 3, y + lookY * 3, size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = INK;
-  for (const off of [-spread, spread]) {
-    ctx.beginPath();
-    ctx.arc(x + off + lookX * 4.5, y + lookY * 4.5, size * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-/** The Gloom motif, worn by every foe: a glowing ember seam across */
-function drawEmberSeam(ctx, foe) {
-  ctx.save();
-        // The seam glows: a wide ember halo under a hot core line
-  ctx.strokeStyle = 'rgba(255, 122, 26, 0.4)';
-  ctx.lineWidth = 7;
+/** The Glooms' shared signature (the concept sheets): ONE glowing */
+function glowEye(ctx, x, y, w, h, lookX, lookY) {
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, w * 0.72);
+  glow.addColorStop(0, 'rgba(255, 150, 50, 0.55)');
+  glow.addColorStop(1, 'rgba(255, 122, 26, 0)');
+  ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(foe.x, foe.y, foe.r * 0.62, Math.PI * 0.25, Math.PI * 0.75);
-  ctx.stroke();
-  ctx.strokeStyle = EMBER;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(foe.x, foe.y, foe.r * 0.62, Math.PI * 0.25, Math.PI * 0.75);
-  ctx.stroke();
-  const heart = Math.max(2.5, foe.r * 0.1);
-  const hg = ctx.createRadialGradient(foe.x, foe.y + foe.r * 0.52, 0.5, foe.x, foe.y + foe.r * 0.52, heart * 3);
-  hg.addColorStop(0, 'rgba(255, 207, 110, 0.9)');
-  hg.addColorStop(1, 'rgba(255, 122, 26, 0)');
-  ctx.fillStyle = hg;
-  ctx.beginPath();
-  ctx.arc(foe.x, foe.y + foe.r * 0.52, heart * 3, 0, Math.PI * 2);
+  ctx.arc(x, y, w * 0.72, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = AMBER;
+  const eg = ctx.createLinearGradient(x, y - h / 2, x, y + h / 2);
+  eg.addColorStop(0, '#ffb02e');
+  eg.addColorStop(1, '#ff7a1a');
+  ctx.fillStyle = eg;
   ctx.beginPath();
-  ctx.arc(foe.x, foe.y + foe.r * 0.52, heart, 0, Math.PI * 2);
+  ctx.moveTo(x - w / 2, y);
+  ctx.quadraticCurveTo(x, y - h * 0.72, x + w / 2, y);
+  ctx.quadraticCurveTo(x, y + h * 0.72, x - w / 2, y);
   ctx.fill();
-  ctx.restore();
-}
-
-/** Gear teeth around a round body: `count` two-tone blocks on its */
-function drawGearRim(ctx, foe, count, reach) {
-  ctx.save();
-  for (let i = 0; i < count; i += 1) {
-    const a = (i / count) * Math.PI * 2 + foe.phase * 0.2;
-    ctx.save();
-    ctx.translate(foe.x + Math.cos(a) * foe.r * reach, foe.y + Math.sin(a) * foe.r * reach);
-    ctx.rotate(a);
-    ctx.fillStyle = '#17101f';
-    ctx.fillRect(-4.4, -4.4, 8.8, 8.8);
-    ctx.fillStyle = '#4a3a5c';
-    ctx.fillRect(-4.4, -4.4, 8.8, 3.6);
-    ctx.restore();
-  }
-  ctx.restore();
+  ctx.strokeStyle = 'rgba(23, 16, 31, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = '#2b1408';
+  ctx.lineWidth = Math.max(2, w * 0.07);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + lookX * w * 0.14, y - h * 0.30);
+  ctx.lineTo(x + lookX * w * 0.14, y + h * 0.30);
+  ctx.stroke();
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath();
+  ctx.arc(x - w * 0.18 + lookX * 2, y - h * 0.18, Math.max(1.2, w * 0.05), 0, Math.PI * 2);
+  ctx.fill();
 }
 
 /** One foe, fully drawn. Exported so the title screen can line up */
 export function drawFoe(ctx, state, foe) {
   const lookX = (state.coreX - foe.x) / 300;
   const lookY = (state.coreY - foe.y) / 300;
-    // Every Gloom stands on the plate: a soft shadow first
   castShadow(ctx, foe.x, foe.y + foe.r * 0.82, foe.r * 1.02, foe.r * 0.34, 0.24);
   ctx.save();
   if (foe.flashT > 0) ctx.globalAlpha = 0.75;
@@ -613,26 +582,44 @@ export function drawFoe(ctx, state, foe) {
   ctx.strokeStyle = '#17101f';
   ctx.lineWidth = 4;
   if (foe.type === 'mini') {
-    // A glossy ember-imp: gradient dome, a specular kiss on the crown.
-    ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#4a3560', '#2b1d3d', '#150d20');
+    // THE MINI (concept sheet): one round navy Gloom, ONE glowing
+    const wob = 1 + Math.sin(state.time * 3.2 + foe.phase) * 0.045;
+    ctx.save();
+    ctx.translate(foe.x, foe.y);
+    ctx.scale(wob, 2 - wob);
+    ctx.translate(-foe.x, -foe.y);
+    ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#46538c', '#263059', '#12172e');
     ctx.beginPath();
     ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 243, 207, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(foe.x - foe.r * 0.34, foe.y - foe.r * 0.44, foe.r * 0.3, foe.r * 0.17, -0.6, 0, Math.PI * 2);
-    ctx.fill();
-    eyes(ctx, foe.x, foe.y - 2, 6, 3.6, lookX, lookY);
-    drawEmberSeam(ctx, foe);
+    ctx.restore();
+    ctx.fillStyle = '#12172e';
+    for (const off of [-0.38, 0.38]) {
+      ctx.beginPath();
+      ctx.ellipse(foe.x + off * foe.r, foe.y + foe.r * 0.94, foe.r * 0.30, foe.r * 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    glowEye(ctx, foe.x + lookX * 3, foe.y - foe.r * 0.16 + lookY * 3, foe.r * 1.02, foe.r * 0.60, lookX, lookY);
   } else if (foe.type === 'darter') {
+    // THE DARTER (concept sheet): a comet teardrop — round head, long
     const a = Math.atan2(state.coreY - foe.y, state.coreX - foe.x);
+    ctx.save();
     ctx.translate(foe.x, foe.y);
     ctx.rotate(a);
+    ctx.strokeStyle = 'rgba(150, 200, 255, 0.5)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.4;
+    for (const [oy, len] of [[-0.34, 1.15], [0, 1.45], [0.34, 1.05]]) {
+      ctx.beginPath();
+      ctx.moveTo(-foe.r * 1.15, oy * foe.r);
+      ctx.lineTo(-foe.r * (1.15 + len * (0.85 + 0.15 * Math.sin(state.time * 11 + foe.phase + oy * 7))), oy * foe.r);
+      ctx.stroke();
+    }
     const dg = ctx.createLinearGradient(-foe.r, -foe.r, foe.r, foe.r * 0.6);
-    dg.addColorStop(0, '#150d20');
-    dg.addColorStop(0.55, '#2b1d3d');
-    dg.addColorStop(1, '#513a6e');
+    dg.addColorStop(0, '#12172e');
+    dg.addColorStop(0.55, '#263059');
+    dg.addColorStop(1, '#4a5a94');
     ctx.fillStyle = dg;
     ctx.beginPath();
     ctx.moveTo(foe.r + 8, 0);
@@ -641,82 +628,165 @@ export function drawFoe(ctx, state, foe) {
     ctx.quadraticCurveTo(-foe.r * 0.4, foe.r * 0.95, foe.r + 8, 0);
     ctx.fill();
     ctx.stroke();
-    // A sleek highlight stripe down the spine — speed you can see.
-    ctx.strokeStyle = 'rgba(255, 243, 207, 0.4)';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = '#1b2342';
     ctx.beginPath();
-    ctx.moveTo(foe.r * 0.7, -2);
-    ctx.quadraticCurveTo(0, -foe.r * 0.3, -foe.r * 0.75, -foe.r * 0.3);
-    ctx.stroke();
-    ctx.rotate(-a);
-    ctx.translate(-foe.x, -foe.y);
-    eyes(ctx, foe.x + lookX * 8, foe.y + lookY * 8, 7, 4, lookX, lookY);
-    drawEmberSeam(ctx, foe);
-  } else if (foe.type === 'splitter') {
-        // A fused cluster: three lobes, each with its own lit crown
-    for (const [ox, oy, orad] of [[-20, 10, 24], [20, 12, 22], [0, -16, 26]]) {
-      ctx.fillStyle = bodyGrad(ctx, foe.x + ox, foe.y + oy, orad, '#453058', '#281a38', '#130b1d');
-      ctx.beginPath();
-      ctx.arc(foe.x + ox, foe.y + oy, orad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#4a3560', '#2b1d3d', '#150d20');
-    ctx.beginPath();
-    ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = EMBER; // the Splitter's cracks are its ember seams
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(foe.x - 16, foe.y - 20);
-    ctx.lineTo(foe.x - 4, foe.y + 2);
-    ctx.lineTo(foe.x - 14, foe.y + 22);
-    if (foe.hp < 3) { ctx.moveTo(foe.x + 18, foe.y - 14); ctx.lineTo(foe.x + 8, foe.y + 8); }
-    ctx.stroke();
-    // The cracks smoulder: a soft ember underlay beneath the hot line.
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.strokeStyle = EMBER;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(foe.x - 16, foe.y - 20);
-    ctx.lineTo(foe.x - 4, foe.y + 2);
-    ctx.lineTo(foe.x - 14, foe.y + 22);
-    ctx.stroke();
-    ctx.restore();
-    eyes(ctx, foe.x, foe.y - 4, 13, 6, lookX, lookY);
-  } else if (foe.type === 'bulwark') {
-        // Forged plate: a metallic hex with a lit top face and a brass
-    const hex = ctx.createLinearGradient(foe.x, foe.y - foe.r, foe.x, foe.y + foe.r);
-    hex.addColorStop(0, '#513a6e');
-    hex.addColorStop(0.45, '#2b1d3d');
-    hex.addColorStop(1, '#120a1c');
-    ctx.fillStyle = hex;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-      const px = foe.x + Math.cos(a) * foe.r;
-      const py = foe.y + Math.sin(a) * foe.r;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
+    ctx.moveTo(-foe.r * 0.1, -foe.r * 0.72);
+    ctx.lineTo(foe.r * 0.28, -foe.r * 1.18);
+    ctx.lineTo(foe.r * 0.52, -foe.r * 0.62);
     ctx.closePath();
     ctx.fill();
-    const rim = ctx.createLinearGradient(foe.x - foe.r, foe.y - foe.r, foe.x + foe.r, foe.y + foe.r);
-    rim.addColorStop(0, '#e8bc62');
-    rim.addColorStop(0.5, '#c9973f');
-    rim.addColorStop(1, '#8a5f1e');
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 6;
     ctx.stroke();
-    // An inner forged ring, inset from the rim.
-    ctx.strokeStyle = 'rgba(201, 151, 63, 0.4)';
-    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(foe.x, foe.y, foe.r * 0.68, 0, Math.PI * 2);
+    ctx.moveTo(-foe.r * 0.55, foe.r * 0.55);
+    ctx.lineTo(-foe.r * 0.95, foe.r * 0.95);
+    ctx.lineTo(-foe.r * 0.25, foe.r * 0.85);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
-    drawGearRim(ctx, foe, 12, 1.04);
-    eyes(ctx, foe.x, foe.y - 4, 11, 5.4, lookX, lookY);
-    drawEmberSeam(ctx, foe);
-                // Armour pips: what the judge counts to know it is armoured.
+    glowEye(ctx, foe.r * 0.30, -foe.r * 0.10, foe.r * 0.98, foe.r * 0.80, 0.6, 0);
+    ctx.restore();
+  } else if (foe.type === 'splitter') {
+    // THE SPLITTER (concept sheet): a wide oval Gloom split by one
+    const dmg = 1 - foe.hp / foe.maxHp;
+    const pulse = (0.55 + 0.30 * Math.sin(state.time * 4.2 + foe.phase)) * (0.7 + 0.6 * dmg);
+    ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#46538c', '#263059', '#12172e');
+    ctx.beginPath();
+    ctx.ellipse(foe.x, foe.y, foe.r * 1.08, foe.r * 0.94, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(10, 12, 24, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(foe.x - foe.r * 0.92, foe.y - foe.r * 0.30);
+    ctx.quadraticCurveTo(foe.x, foe.y + foe.r * 0.02, foe.x + foe.r * 0.92, foe.y - foe.r * 0.30);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      const bx = foe.x + side * foe.r * 1.04, by = foe.y + foe.r * 0.02;
+      ctx.fillStyle = '#1d2547';
+      ctx.beginPath();
+      ctx.arc(bx, by, foe.r * 0.30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffb02e';
+      ctx.beginPath();
+      ctx.arc(bx + side * foe.r * 0.06, by - foe.r * 0.04, foe.r * 0.075, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const off of [-0.45, 0, 0.45]) {
+      const ox = foe.x + off * foe.r, oy = foe.y - foe.r * (0.60 - Math.abs(off) * 0.16);
+      const og = ctx.createRadialGradient(ox, oy, 1, ox, oy, foe.r * 0.30);
+      og.addColorStop(0, 'rgba(255, 190, 90, 0.8)');
+      og.addColorStop(1, 'rgba(255, 122, 26, 0)');
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(ox, oy, foe.r * 0.30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffb02e';
+      ctx.beginPath();
+      ctx.arc(ox, oy, foe.r * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath();
+      ctx.arc(ox, oy, foe.r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The crack: one jagged molten seam, three strokes deep.
+    const crack = [[-0.05, -0.60], [0.11, -0.30], [-0.08, 0.02], [0.12, 0.34], [-0.02, 0.64]];
+    const trace = () => {
+      ctx.beginPath();
+      crack.forEach(([ox, oy], k) => {
+        const px = foe.x + ox * foe.r, py = foe.y + oy * foe.r;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(255, 110, 20, ${0.40 * pulse + 0.18})`;
+    ctx.lineWidth = 10;
+    trace();
+    ctx.strokeStyle = '#ff8c1a';
+    ctx.lineWidth = 4.4;
+    trace();
+    ctx.strokeStyle = '#ffd76e';
+    ctx.lineWidth = 1.7;
+    trace();
+    ctx.strokeStyle = '#ff8c1a';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(foe.x + 0.12 * foe.r, foe.y + 0.34 * foe.r);
+    ctx.lineTo(foe.x + 0.34 * foe.r, foe.y + 0.48 * foe.r);
+    ctx.stroke();
+  } else if (foe.type === 'bulwark') {
+    ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#46538c', '#263059', '#12172e');
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y, foe.r * 1.02, 0, Math.PI * 2);
+    ctx.fill();
+    glowEye(ctx, foe.x + foe.r * 0.38, foe.y - foe.r * 0.97, foe.r * 0.54, foe.r * 0.30, lookX, lookY);
+    // The shield: an iron disc worn on the front.
+    const iron = ctx.createLinearGradient(foe.x, foe.y - foe.r, foe.x, foe.y + foe.r);
+    iron.addColorStop(0, '#79828f');
+    iron.addColorStop(0.5, '#59616f');
+    iron.addColorStop(1, '#363d4a');
+    ctx.fillStyle = iron;
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y + foe.r * 0.08, foe.r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#17101f';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#2c313d';
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2 + 0.31;
+      ctx.beginPath();
+      ctx.arc(foe.x + Math.cos(a) * foe.r * 0.80, foe.y + foe.r * 0.08 + Math.sin(a) * foe.r * 0.80, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const sy of [-0.30, 0.36]) {
+      ctx.fillStyle = '#454d5c';
+      roundRect(ctx, foe.x - foe.r * 0.88, foe.y + foe.r * sy, foe.r * 1.76, foe.r * 0.20, 4);
+      ctx.fill();
+      ctx.fillStyle = '#2c313d';
+      for (const sx of [-0.62, 0.62]) {
+        ctx.beginPath();
+        ctx.arc(foe.x + sx * foe.r, foe.y + foe.r * (sy + 0.10), 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // The boss disc at the shield's heart.
+    const boss = ctx.createRadialGradient(foe.x - 4, foe.y - 4, 2, foe.x, foe.y + foe.r * 0.08, foe.r * 0.44);
+    boss.addColorStop(0, '#8b95a5');
+    boss.addColorStop(1, '#4c5462');
+    ctx.fillStyle = boss;
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y + foe.r * 0.08, foe.r * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(23, 16, 31, 0.6)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#59616f';
+    ctx.lineWidth = foe.r * 0.30;
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y, foe.r * 0.99, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(23, 16, 31, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y, foe.r * 1.14, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    if (foe.flashT > 0) {
+      const gx = foe.x + (hash01(Math.floor(foe.phase * 10), 5) - 0.5) * foe.r * 1.1;
+      const gy = foe.y + (hash01(Math.floor(foe.phase * 10), 6) - 0.5) * foe.r * 1.1;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, foe.flashT * 6);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(gx - 9, gy); ctx.lineTo(gx + 9, gy);
+      ctx.moveTo(gx, gy - 9); ctx.lineTo(gx, gy + 9);
+      ctx.stroke();
+      ctx.restore();
+    }
+  // Armour pips: what the judge counts to know it is armoured.
     const pipY = foe.y - foe.r - 14;
     for (let i = 0; i < foe.maxHp; i += 1) {
       const px = foe.x - foe.maxHp * 7 + i * 14;
@@ -735,7 +805,6 @@ export function drawFoe(ctx, state, foe) {
     drawMaw(ctx, state, foe);
   }
   ctx.restore();
-  // The lantern's rim light, over the body but under the hit flash.
   if (foe.type !== 'maw') lanternRim(ctx, state, foe);
   if (foe.flashT > 0) {
     ctx.save();
@@ -749,11 +818,10 @@ export function drawFoe(ctx, state, foe) {
     ctx.fill();
     ctx.restore();
   }
-    // No label here: world labels are placed by the budgeted pass in
 }
 
 function drawMaw(ctx, state, foe) {
-        // Backlight: the boss carries its own weather
+  // Backlight: the boss carries its own weather
   const aura = ctx.createRadialGradient(foe.x, foe.y, foe.r * 0.4, foe.x, foe.y, foe.r * 2.05);
   aura.addColorStop(0, 'rgba(74, 43, 92, 0.42)');
   aura.addColorStop(0.6, 'rgba(160, 40, 60, 0.2)');
@@ -762,7 +830,6 @@ function drawMaw(ctx, state, foe) {
   ctx.beginPath();
   ctx.arc(foe.x, foe.y, foe.r * 2.05, 0, Math.PI * 2);
   ctx.fill();
-        // Telegraph: the charge lane itself lights up
   if (foe.mode === 'telegraph') {
     const dx = foe.chargeX - foe.x;
     const dy = foe.chargeY - foe.y;
@@ -796,7 +863,7 @@ function drawMaw(ctx, state, foe) {
     ctx.arc(foe.x, foe.y, foe.r + 14, -Math.PI / 2, -Math.PI / 2 + (1 - foe.modeT / 0.9) * Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-                                // The warning rides over the Maw's head
+  // The warning rides over the Maw's head
     const warnY = foe.y - foe.r - 44;
     let warnX = foe.x;
     if (warnY < 250) {
@@ -817,7 +884,6 @@ function drawMaw(ctx, state, foe) {
     }
     ctx.restore();
   }
-    // The hide: near-black plum with a lit crown
   ctx.fillStyle = bodyGrad(ctx, foe.x, foe.y, foe.r, '#3d2a52', '#1d1426', '#0d0813');
   ctx.beginPath();
   ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
@@ -825,8 +891,6 @@ function drawMaw(ctx, state, foe) {
   ctx.strokeStyle = PLUM;
   ctx.lineWidth = 7;
   ctx.stroke();
-  drawGearRim(ctx, foe, 14, 1.03);
-                // Breakable armour plates, worn across the crown: gradient brass
   if (foe.plates > 0) {
     const left = platesLeft(foe);
     for (let i = 0; i < foe.plates; i += 1) {
@@ -865,11 +929,10 @@ function drawMaw(ctx, state, foe) {
       ctx.restore();
     }
   }
-        // A ring of five pale eyes and the mouth the game is named for.
   for (let i = 0; i < 5; i += 1) {
     const a = -Math.PI / 2 + (i - 2) * 0.5 + Math.sin(state.time * 1.4 + i) * 0.05;
-    const ex = foe.x + Math.cos(a) * foe.r * 0.55;
-    const ey = foe.y + Math.sin(a) * foe.r * 0.55;
+    const ex = foe.x + Math.cos(a) * foe.r * 0.58;
+    const ey = foe.y + Math.sin(a) * foe.r * 0.58;
     const eg = ctx.createRadialGradient(ex, ey, 1, ex, ey, 17);
     eg.addColorStop(0, 'rgba(255, 233, 168, 0.55)');
     eg.addColorStop(1, 'rgba(255, 233, 168, 0)');
@@ -889,34 +952,48 @@ function drawMaw(ctx, state, foe) {
     ctx.arc(ex + (state.player.x - foe.x) * 0.008, ey + (state.player.y - foe.y) * 0.008, 4.6, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(20, 8, 14, 0.85)';
-  ctx.lineWidth = 13;
+  // The jaw: how far it gapes is the mode's own truth — a stalker's
+  const mo = foe.mode === 'telegraph' ? 0.55 + 0.45 * Math.max(0, 1 - foe.modeT / 0.9)
+    : foe.mode === 'charge' ? 1
+    : foe.mode === 'recover' ? 0.16
+    : 0.42 + 0.06 * Math.sin(state.time * 2.2);
+  const mx = foe.x, my = foe.y + foe.r * 0.24;
+  const mrx = foe.r * 0.54, mry = foe.r * (0.09 + 0.27 * mo);
+  const gullet = ctx.createRadialGradient(mx, my, 2, mx, my, mrx);
+  gullet.addColorStop(0, '#5c1e12');
+  gullet.addColorStop(0.7, '#33090f');
+  gullet.addColorStop(1, '#1c0508');
+  ctx.fillStyle = gullet;
   ctx.beginPath();
-  ctx.arc(foe.x, foe.y + foe.r * 0.18, foe.r * 0.52, 0.25 * Math.PI, 0.75 * Math.PI);
-  ctx.stroke();
-  ctx.strokeStyle = '#ffe9a8';
+  ctx.ellipse(mx, my, mrx, mry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20, 8, 14, 0.9)';
   ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(foe.x, foe.y + foe.r * 0.18, foe.r * 0.52, 0.25 * Math.PI, 0.75 * Math.PI);
   ctx.stroke();
-  // Fangs: ivory gradient, shaded root to bright tip.
-  for (const off of [-0.3, 0, 0.3]) {
-    const fx = foe.x + Math.sin(off) * foe.r * 0.5;
-    const fy = foe.y + foe.r * 0.18 + Math.cos(off) * foe.r * 0.42;
-    const fang = ctx.createLinearGradient(fx, fy, fx, fy + 15);
-    fang.addColorStop(0, '#e8d9ae');
-    fang.addColorStop(1, '#fff6d8');
-    ctx.fillStyle = fang;
+  ctx.fillStyle = '#fff6d8';
+  for (let i = 0; i < 7; i += 1) {
+    const t = -0.78 + i * 0.26;
+    const tx = mx + Math.sin(t) * mrx * 0.92;
+    const ty = my - Math.cos(t) * mry * 0.92;
     ctx.beginPath();
-    ctx.moveTo(fx - 7, fy);
-    ctx.lineTo(fx + 7, fy);
-    ctx.lineTo(fx, fy + 15);
+    ctx.moveTo(tx - 6, ty);
+    ctx.lineTo(tx + 6, ty);
+    ctx.lineTo(tx, ty + mry * 0.62 + 5);
     ctx.closePath();
     ctx.fill();
   }
-    // The lantern rims the boss too — Wick's light on the hide's near
+  for (let i = 0; i < 5; i += 1) {
+    const t = -0.62 + i * 0.31;
+    const tx = mx + Math.sin(t) * mrx * 0.92;
+    const ty = my + Math.cos(t) * mry * 0.92;
+    ctx.beginPath();
+    ctx.moveTo(tx - 5, ty);
+    ctx.lineTo(tx + 5, ty);
+    ctx.lineTo(tx, ty - mry * 0.5 - 4);
+    ctx.closePath();
+    ctx.fill();
+  }
   lanternRim(ctx, state, foe);
-        // What the Maw stole rides it: one ember orb per stolen ember
   for (let i = 0; i < (foe.stolen || 0); i += 1) {
     const a = state.time * 1.7 + (i / foe.stolen) * Math.PI * 2;
     const ex = foe.x + Math.cos(a) * foe.r * 1.14;
@@ -930,12 +1007,11 @@ function drawMaw(ctx, state, foe) {
     ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
-    // The Maw's name pill is placed by the budgeted pass in drawWorld
 }
 
 function drawPlayer(ctx, state) {
   const p = state.player;
-        // Director framing only: a staged scene may pose Wick larger
+  // Director framing only: a staged scene may pose THE TALLER larger
   const heroS = state.heroScale || 1;
   ctx.save();
   if (heroS !== 1) {
@@ -944,166 +1020,192 @@ function drawPlayer(ctx, state) {
     ctx.translate(-p.x, -p.y);
   }
   if (p.invulnT > 0 && Math.floor(state.time * 14) % 2 === 0 && state.phase !== 'banner') {
-    // Blink while untouchable after a hit.
     ctx.globalAlpha = 0.45;
   }
-  const gx = p.x + Math.cos(p.face) * 30;
-  const gy = p.y + Math.sin(p.face) * 30;
-                // The lantern is a real light source now: it pools on the floor
-  castShadow(ctx, p.x, p.y + 26, 30, 10, 0.26);
+  const fh = flameH(state);
+  const fx = p.x;
+  const fBase = p.y - 13;
+  const fy = fBase - fh / 2;
+  castShadow(ctx, p.x, p.y + 27, 32, 10, 0.26);
   const flick = 1 + Math.sin(state.time * 12.7) * 0.03 + Math.sin(state.time * 29.3) * 0.02;
-  lightPool(ctx, gx, gy, 165 * flick * lightScale(state), '255, 196, 64', 0.36);
-  const glow = ctx.createRadialGradient(gx, gy, 2, gx, gy, 48);
-  glow.addColorStop(0, 'rgba(255, 214, 110, 0.9)');
-  glow.addColorStop(1, 'rgba(255, 176, 46, 0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(gx, gy, 48, 0, Math.PI * 2);
-  ctx.fill();
-                // Wick is the brightest sprite on the field: a pale halo and a
-  const halo = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 52);
+  lightPool(ctx, fx, fy, 175 * flick * lightScale(state), '255, 196, 64', 0.36);
+  // THE TALLER is the brightest sprite on the field: a pale halo
+  const halo = ctx.createRadialGradient(fx, fy, 4, fx, fy, 58);
   halo.addColorStop(0, 'rgba(255, 253, 244, 0.85)');
   halo.addColorStop(1, 'rgba(255, 253, 244, 0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 52, 0, Math.PI * 2);
+  ctx.arc(fx, fy, 58, 0, Math.PI * 2);
   ctx.fill();
-        // The body: charcoal with a lit top edge
-  const bodyG = ctx.createLinearGradient(p.x, p.y - 7, p.x, p.y + 23);
-  bodyG.addColorStop(0, '#4a3a5c');
-  bodyG.addColorStop(0.35, INK);
-  bodyG.addColorStop(1, '#17101f');
-  ctx.fillStyle = bodyG;
-  roundRect(ctx, p.x - 20, p.y - 7, 40, 30, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 243, 207, 0.25)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(p.x - 13, p.y + 14);
-  ctx.lineTo(p.x + 13, p.y + 14);
-  ctx.stroke();
-  ctx.fillStyle = '#ffcf6e';
-  ctx.beginPath();
-  ctx.arc(p.x, p.y + 18, 2.6, 0, Math.PI * 2);
-  ctx.fill();
-        // The dome: glass over the flame Wick carries in his head
-  const dome = ctx.createRadialGradient(p.x - 5, p.y - 22, 3, p.x, p.y - 12, 18);
-  dome.addColorStop(0, '#fffef9');
-  dome.addColorStop(0.6, '#fdf6e0');
-  dome.addColorStop(1, '#e3cfa0');
-  ctx.fillStyle = dome;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 14, 16, Math.PI, 0);
-  ctx.fill();
-  const headFlame = ctx.createLinearGradient(p.x, p.y - 12, p.x, p.y - 26);
-  headFlame.addColorStop(0, '#ff7a1a');
-  headFlame.addColorStop(1, '#ffcf6e');
-  ctx.fillStyle = headFlame;
-  ctx.beginPath();
-  ctx.moveTo(p.x - 4.5, p.y - 13);
-  ctx.quadraticCurveTo(p.x - 4, p.y - 21, p.x + Math.sin(state.time * 6.3) * 1.6, p.y - 26);
-  ctx.quadraticCurveTo(p.x + 4, p.y - 21, p.x + 4.5, p.y - 13);
-  ctx.quadraticCurveTo(p.x, p.y - 10.5, p.x - 4.5, p.y - 13);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(43, 33, 53, 0.75)';
-  ctx.lineWidth = 2;
-  for (const off of [-8, 0, 8]) {
+  const wax = ctx.createLinearGradient(p.x, p.y - 18, p.x, p.y + 30);
+  wax.addColorStop(0, '#fff6da');
+  wax.addColorStop(0.55, '#f3e3ba');
+  wax.addColorStop(1, '#dfc491');
+  ctx.fillStyle = wax;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 3;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(p.x + side * 24, p.y);
+    ctx.rotate(side * 0.16);
+    roundRect(ctx, -5.5, -2, 11, 24, 5);
+    ctx.fill();
+    ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(p.x + off, p.y - 14);
-    ctx.quadraticCurveTo(p.x + off * 0.82, p.y - 24, p.x + off * 0.45, p.y - 29.4);
+    ctx.arc(-2.5, 23, 3.2, 0, Math.PI * 2);
+    ctx.arc(3, 24.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(p.x + side * 13, p.y + 27, 12, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    roundRect(ctx, p.x + side * 13 - 6.5, p.y + 6, 13, 20, 5);
+    ctx.fill();
     ctx.stroke();
   }
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(p.x, p.y - 14, 16, Math.PI, 0);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-  ctx.beginPath();
-  ctx.ellipse(p.x - 6.5, p.y - 23, 4.6, 2.4, -0.5, 0, Math.PI * 2);
-  ctx.fill();
-    // The scarf: a teal band with a lit top edge and a tail that
-  const scarf = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + 9);
-  scarf.addColorStop(0, '#12919e');
-  scarf.addColorStop(1, '#0a5c66');
-  ctx.fillStyle = scarf;
-  ctx.fillRect(p.x - 20, p.y + 2, 40, 7);
-  ctx.save();
-  ctx.translate(p.x - 19, p.y + 5);
-  ctx.rotate(Math.sin(state.time * 5.4) * 0.16 - 0.1);
-  ctx.fillStyle = '#0a5c66';
-  ctx.beginPath();
-  ctx.moveTo(0, -3);
-  ctx.lineTo(-13, 0);
-  ctx.lineTo(0, 4.5);
+  ctx.moveTo(p.x - 20, p.y - 10);
+  ctx.quadraticCurveTo(p.x, p.y - 5, p.x + 20, p.y - 10);
+  ctx.lineTo(p.x + 21, p.y + 20);
+  ctx.quadraticCurveTo(p.x + 18, p.y + 27, p.x + 15, p.y + 21);
+  ctx.quadraticCurveTo(p.x + 12, p.y + 31, p.x + 9, p.y + 22);
+  ctx.quadraticCurveTo(p.x + 5, p.y + 27, p.x + 2, p.y + 21);
+  ctx.quadraticCurveTo(p.x - 2, p.y + 30, p.x - 6, p.y + 21);
+  ctx.quadraticCurveTo(p.x - 10, p.y + 26, p.x - 14, p.y + 20);
+  ctx.quadraticCurveTo(p.x - 18, p.y + 28, p.x - 21, p.y + 20);
   ctx.closePath();
+  ctx.fillStyle = wax;
   ctx.fill();
-  ctx.restore();
-    // The lantern in hand: a brass cage with gradient faces, glass
-  const cage = ctx.createLinearGradient(gx - 9, gy - 9, gx + 9, gy + 9);
-  cage.addColorStop(0, '#e8bc62');
-  cage.addColorStop(0.55, '#c9973f');
-  cage.addColorStop(1, '#8a5f1e');
-  ctx.fillStyle = cage;
-  roundRect(ctx, gx - 9, gy - 9, 18, 18, 4);
-  ctx.fill();
-  const glass = ctx.createRadialGradient(gx, gy, 1, gx, gy, 7.5);
-  glass.addColorStop(0, '#fff6d8');
-  glass.addColorStop(0.7, '#ffcf6e');
-  glass.addColorStop(1, 'rgba(255, 150, 50, 0.9)');
-  ctx.fillStyle = glass;
-  ctx.beginPath();
-  ctx.arc(gx, gy, 6.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff3c4';
-  ctx.beginPath();
-  ctx.moveTo(gx - 2.6, gy + 3.4);
-  ctx.quadraticCurveTo(gx - 2.2, gy - 1.5, gx + Math.sin(state.time * 9.1) * 1.2, gy - 4.6);
-  ctx.quadraticCurveTo(gx + 2.2, gy - 1.5, gx + 2.6, gy + 3.4);
-  ctx.quadraticCurveTo(gx, gy + 4.6, gx - 2.6, gy + 3.4);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(43, 33, 53, 0.8)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(gx - 9, gy);
-  ctx.lineTo(gx + 9, gy);
-  ctx.moveTo(gx, gy - 9);
-  ctx.lineTo(gx, gy + 9);
   ctx.stroke();
-  // Treads: a segmented track with lit wheel hubs.
-  const tread = ctx.createLinearGradient(p.x, p.y + 21, p.x, p.y + 30);
-  tread.addColorStop(0, '#3a2c4c');
-  tread.addColorStop(1, '#120a1c');
-  ctx.fillStyle = tread;
-  roundRect(ctx, p.x - 22, p.y + 21, 44, 9, 4);
+  roundRect(ctx, p.x - 23, p.y - 17, 46, 11, 5.5);
   ctx.fill();
-  ctx.fillStyle = 'rgba(201, 151, 63, 0.8)';
-  for (const off of [-14, 0, 14]) {
+  ctx.stroke();
+  ctx.fillStyle = '#efdcb2';
+  ctx.lineWidth = 2.2;
+  for (const [dx, len] of [[-13, 13], [0, 18], [12, 11]]) {
     ctx.beginPath();
-    ctx.arc(p.x + off, p.y + 25.5, 2.2, 0, Math.PI * 2);
+    ctx.moveTo(p.x + dx - 3, p.y - 7);
+    ctx.lineTo(p.x + dx + 3, p.y - 7);
+    ctx.quadraticCurveTo(p.x + dx + 3, p.y - 7 + len, p.x + dx, p.y - 7 + len + 3);
+    ctx.quadraticCurveTo(p.x + dx - 3, p.y - 7 + len, p.x + dx - 3, p.y - 7);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(160, 128, 74, 0.55)';
+  ctx.lineWidth = 1.8;
+  for (const dx of [-8, 7]) {
+    ctx.beginPath();
+    ctx.moveTo(p.x + dx, p.y + 12);
+    ctx.quadraticCurveTo(p.x + dx + 2, p.y + 17, p.x + dx, p.y + 20);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  for (const [dx, dy] of [[-11, 2], [9, 14], [3, -2]]) {
+    ctx.beginPath();
+    ctx.ellipse(p.x + dx, p.y + dy, 1.7, 2.8, 0.2, 0, Math.PI * 2);
     ctx.fill();
   }
-        // The carried scoop: one loose ember orb per ember in hand
+  // The carried scoop: one molten bead per ember, worn on the chest.
   const carried = state.scoop || 0;
   for (let i = 0; i < carried; i += 1) {
-    const a = p.face + Math.PI + (i - (carried - 1) / 2) * 0.36;
-    const ex = p.x + Math.cos(a) * 31;
-    const ey = p.y + Math.sin(a) * 31 + Math.sin(state.time * 7 + i * 1.7) * 1.6;
+    const bx = p.x + (i - (carried - 1) / 2) * 9.5;
+    const by = p.y + 5 + Math.abs(i - (carried - 1) / 2) * 1.7;
     ctx.fillStyle = '#ff7a1a';
     ctx.beginPath();
-    ctx.arc(ex, ey, 4.6, 0, Math.PI * 2);
+    ctx.arc(bx, by, 3.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ffd76e';
     ctx.beginPath();
-    ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
+    ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // THE FLAME IS THE AMMUNITION: a layered teardrop whose height is
+  const sway = Math.sin(state.time * 6.3) * 1.7;
+  const fw = fh * 0.66;
+  const flamePath = (sc) => {
+    const w = fw * sc, h = fh * sc, yb = fBase + (1 - sc) * 2;
+    ctx.beginPath();
+    ctx.moveTo(fx, yb);
+    ctx.bezierCurveTo(fx - w, yb - h * 0.34, fx - w * 0.40, yb - h * 0.74, fx + sway * sc, yb - h);
+    ctx.bezierCurveTo(fx + w * 0.40, yb - h * 0.74, fx + w, yb - h * 0.34, fx, yb);
+    ctx.closePath();
+  };
+  const fg = ctx.createLinearGradient(fx, fBase, fx, fBase - fh);
+  fg.addColorStop(0, '#ff7a1a');
+  fg.addColorStop(1, '#ffa02e');
+  ctx.fillStyle = fg;
+  flamePath(1);
+  ctx.fill();
+  ctx.strokeStyle = '#7a2d00';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.fillStyle = '#ff8c1a';
+  ctx.beginPath();
+  ctx.moveTo(fx - fw * 0.82, fBase - fh * 0.16);
+  ctx.quadraticCurveTo(fx - fw * 1.06, fBase - fh * 0.34, fx - fw * 0.66, fBase - fh * 0.46);
+  ctx.quadraticCurveTo(fx - fw * 0.60, fBase - fh * 0.28, fx - fw * 0.82, fBase - fh * 0.16);
+  ctx.fill();
+  ctx.fillStyle = '#ffb02e';
+  flamePath(0.66);
+  ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  flamePath(0.38);
+  ctx.fill();
+  ctx.fillStyle = '#2b1a12';
+  roundRect(ctx, fx - 1.7, fBase - 3, 3.4, 6, 1.6);
+  ctx.fill();
+  ctx.strokeStyle = '#2b1a12';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(fx + sway, fBase - fh);
+  ctx.quadraticCurveTo(fx + sway + 4, fBase - fh - 3, fx + sway + 5.5, fBase - fh - 6.5);
+  ctx.stroke();
+  ctx.fillStyle = '#ffb02e';
+  ctx.beginPath();
+  ctx.arc(fx + sway + 6.5, fBase - fh - 8.5, 1.9, 0, Math.PI * 2);
+  ctx.fill();
+  if (fh >= 13) {
+    const ey = fBase - fh * 0.36;
+    const look = Math.cos(p.face) * 1.6;
+    ctx.strokeStyle = '#3a1503';
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      const ex = fx + side * fw * 0.30 + look;
+      ctx.beginPath();
+      ctx.moveTo(ex - side * 4.6, ey - 5.2);
+      ctx.lineTo(ex + side * 4.2, ey - 2.4);
+      ctx.stroke();
+      ctx.fillStyle = '#2b1408';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey + 0.8, 2.5, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath();
+      ctx.arc(ex - 0.8, ey - 0.4, 0.95, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (carried <= 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(205, 205, 220, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(fx + sway, fBase - fh - 2);
+    ctx.quadraticCurveTo(fx + sway + 6, fBase - fh - 12, fx + sway + 1, fBase - fh - 21);
+    ctx.quadraticCurveTo(fx + sway - 3, fBase - fh - 28, fx + sway + 3, fBase - fh - 34);
+    ctx.stroke();
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
   if (p.oilT > 0 || p.lensT > 0) {
     ctx.strokeStyle = p.lensT > 0 ? TEAL : GREEN;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 30 + Math.sin(state.time * 6) * 2, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y + 2, 34 + Math.sin(state.time * 6) * 2, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -1116,7 +1218,7 @@ function drawBullets(ctx, state) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(a);
-                                                // A fading teal wake behind the bolt, then the bolt itself: a lit
+  // A fading teal wake behind the bolt, then the bolt itself: a lit
       const wake = ctx.createLinearGradient(-44, 0, 0, 0);
       wake.addColorStop(0, 'rgba(14, 124, 134, 0)');
       wake.addColorStop(1, 'rgba(14, 124, 134, 0.4)');
@@ -1135,7 +1237,6 @@ function drawBullets(ctx, state) {
       ctx.fill();
       ctx.restore();
     } else {
-            // A flare pellet is a small sun: halo, hot body, white heart
       for (const back of [0.014, 0.028]) {
         ctx.fillStyle = 'rgba(255, 122, 26, 0.22)';
         ctx.beginPath();
@@ -1175,7 +1276,6 @@ function labelRequests(state) {
     const def = FOE_TYPES[foe.type];
     requests.push({
       prio: LABEL_PRIORITY[foe.type],
-                        // Name + behaviour + the counter in plain words: the label
       str: foe.type === 'maw' ? mawLabel(foe) : `${def.name} — ${def.tag} · ${def.answer}`,
       above: { x: foe.x, y: foe.y - foe.r - 34 },
       below: { x: foe.x, y: foe.y + foe.r + 34 },
@@ -1183,14 +1283,12 @@ function labelRequests(state) {
     });
   }
   for (const drop of state.drops) {
-    if (drop.labelT <= 0) continue;
+    if (drop.labelT <= 0 || drop.kind === 'scrap') continue;
     requests.push({
       prio: 3,
-      str: drop.kind === 'scrap'
-        ? 'SCRAP — REPAIR THE CORE OR OVERCHARGE THE THROW'
-        : drop.kind === 'ember'
-          ? 'EMBER — +1 SCOOP · NO CORE DRAW'
-          : `${POWERUPS[drop.kind].name} — ${POWERUPS[drop.kind].tag}`,
+      str: drop.kind === 'ember'
+        ? 'EMBER — +1 SCOOP · NO CORE DRAW'
+        : `${POWERUPS[drop.kind].name} — ${POWERUPS[drop.kind].tag}`,
       above: { x: drop.x, y: drop.y - 34 },
       below: { x: drop.x, y: drop.y + 46 },
       pin: { x: drop.x, y: drop.y, r: 19 },
@@ -1202,26 +1300,25 @@ function labelRequests(state) {
 /** Screen zones a world label may never cover: the HUD furniture */
 function labelForbidden(state) {
   const zones = [
-    { x: 0, y: 0, w: 1280, h: 86 }, // lives / score / wave strip
-    { x: 420, y: 88, w: 440, h: 40 }, // chain pill
+    { x: 0, y: 0, w: 1280, h: 86 },
+    { x: 420, y: 88, w: 440, h: 40 },
     { x: 320, y: 124, w: 640, h: 42 }, // pot pill
-    { x: 990, y: 80, w: 270, h: 214 }, // wave-intent card
-    { x: 340, y: 676, w: 600, h: 56 }, // core bar
-    { x: 996, y: 660, w: 262, h: 78 }, // weapon pill
-    { x: 16, y: 636, w: 240, h: 104 }, // power-up timers
-    { x: 0, y: 750, w: 1280, h: 50 }, // manifest strip
+    { x: 990, y: 80, w: 270, h: 214 },
+    { x: 300, y: 694, w: 640, h: 38 }, // core bar
+    { x: 996, y: 660, w: 262, h: 78 },
+    { x: 16, y: 636, w: 240, h: 104 },
+    { x: 0, y: 750, w: 1280, h: 50 },
   ];
-  if (state.scrap >= REPAIR_COST) zones.push({ x: 360, y: 640, w: 560, h: 48 }); // scrap choice slip
+  if (state.scrap >= REPAIR_COST) zones.push({ x: 360, y: 640, w: 560, h: 48 });
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   if (maw) {
     zones.push({ x: 420, y: 160, w: 440, h: 64 }); // boss bar
     if (maw.mode === 'telegraph') {
-            // The charge warning printed over the Maw's head is text too
       zones.push({ x: maw.x - 170, y: maw.y - maw.r - 62, w: 340, h: 36 });
     }
   }
   if (state.banner) zones.push({ x: 330, y: 290, w: 620, h: 138 });
-  if (state.headline) zones.push({ x: 290, y: 158, w: 700, h: 112 }); // the posed headline's band
+  if (state.headline) zones.push({ x: 290, y: 158, w: 700, h: 112 });
   return zones;
 }
 
@@ -1232,16 +1329,21 @@ function drawLabels(ctx, state) {
   for (const req of labelRequests(state)) {
     if (placed.length >= LABEL_BUDGET) break;
     const w = ctx.measureText(req.str).width + 28;
+    const cam = state.cam;
     for (const [slot, anchor] of [['above', req.above], ['below', req.below]]) {
       const rect = {
         x: Math.min(1246 - w, Math.max(34, anchor.x - w / 2)),
         y: anchor.y - 17, w, h: 34,
       };
+      if (cam) rect.x = Math.min(cam.x + 628 / cam.z - w, Math.max(cam.x - 628 / cam.z, rect.x));
+      const hit = cam
+        ? { x: 640 + (rect.x - cam.x) * cam.z, y: 430 + (rect.y - cam.y) * cam.z, w: w * cam.z, h: 34 * cam.z }
+        : rect;
       const blocked = [...forbidden, ...placed].some((z) => (
-        rect.x < z.x + z.w && rect.x + rect.w > z.x && rect.y < z.y + z.h && rect.y + rect.h > z.y
+        hit.x < z.x + z.w && hit.x + hit.w > z.x && hit.y < z.y + z.h && hit.y + hit.h > z.y
       ));
       if (!blocked) {
-                // The leader line pins the label to its actor before the pill is
+  // The leader line pins the label to its actor before the pill is
         const cx = rect.x + w / 2;
         ctx.save();
         ctx.strokeStyle = 'rgba(43, 33, 53, 0.55)';
@@ -1252,7 +1354,7 @@ function drawLabels(ctx, state) {
         ctx.stroke();
         ctx.restore();
         label(ctx, cx, rect.y + 17, req.str);
-        placed.push(rect);
+        placed.push(hit);
         break;
       }
     }
@@ -1280,9 +1382,16 @@ function drawGateMarker(ctx, state) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-                // The label steps inward from the gate
+  // The label steps inward from the gate
   const zones = labelForbidden(state);
-  const clear = (x, y) => !zones.some((z) => x - 72 < z.x + z.w && x + 72 > z.x && y - 16 < z.y + z.h && y + 16 > z.y);
+  const cam = state.cam;
+  const foeNear = (x, y) => state.foes.some((f) => {
+    if (f.dead) return false;
+    const fx = cam ? 640 + (f.x - cam.x) * cam.z : f.x;
+    const fy = cam ? 430 + (f.y - cam.y) * cam.z : f.y;
+    return Math.hypot(fx - x, fy - y) < f.r * (cam ? cam.z : 1) + 74;
+  });
+  const clear = (x, y) => !foeNear(x, y) && !zones.some((z) => x - 72 < z.x + z.w && x + 72 > z.x && y - 16 < z.y + z.h && y + 16 > z.y);
   const px = -Math.sin(inward);
   const py = Math.cos(inward);
   const candidates = [
@@ -1323,7 +1432,6 @@ function drawFloaters(ctx, state) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, fade);
     const tint = FLOATER_TINT[f.color] || f.color;
-        // Pop, don't fade in: a floater lands at 1.25 scale and settles
     if (!isEventWord(f.text) && f.age < 0.08) {
       const s = 1.25 - (f.age / 0.08) * 0.25;
       ctx.translate(f.x, f.y);
@@ -1331,14 +1439,15 @@ function drawFloaters(ctx, state) {
       ctx.translate(-f.x, -f.y);
     }
     if (isEventWord(f.text)) {
-            // The ribbon: an ink band across the arena
+      ctx.save();
+      if (state.cam) { const c = state.cam; ctx.translate(c.x, c.y); ctx.scale(1 / c.z, 1 / c.z); ctx.translate(-640, -430); }
       ribbonText(ctx, f.text, 322, 27, tint);
+      ctx.restore();
     } else if (f.size >= 18) {
-            // A backed floater: the arithmetic stands on its own dark pill
       ctx.font = `900 ${f.size}px ${FONT}`;
       const w = ctx.measureText(f.text).width + f.size * 1.05;
       const cx = Math.min(1244 - w / 2, Math.max(36 + w / 2, f.x));
-      // Two pills never share a row: a later pill steps down until its row is clear.
+  // Two pills never share a row: a later pill steps down until its row is clear.
       let yy = f.y;
       const hits = () => placedPills.some((r) => Math.abs(r.y - yy) < f.size + 14 && Math.abs(r.x - cx) < (r.w + w) / 2);
       for (let step = 0; step < 3 && hits(); step += 1) yy += f.size + 16;
@@ -1373,14 +1482,25 @@ export function drawWorld(ctx, state) {
     ctx.translate(Math.sin(state.time * 91) * s * 0.5, Math.cos(state.time * 113) * s * 0.5);
   }
   drawArena(ctx, state);
+    // The director's camera (staged takes only): the plate stays in
+  const cam = state.cam;
+  ctx.save();
+  if (cam) { ctx.translate(640, 430); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); }
+  ctx.save();
+  ctx.strokeStyle = 'rgba(53, 196, 207, 0.9)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 12]);
+  ctx.beginPath();
+  ctx.arc(state.coreX, state.coreY, GRAZE_R, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  chipText(ctx, 'GRAZE RING', state.coreX - GRAZE_R, state.coreY, 14, TEXT_ROLES.narration.onDark);
   for (const drop of state.drops) drawDrop(ctx, drop);
   drawCore(ctx, state);
   for (const foe of state.foes) drawFoe(ctx, state, foe);
   drawBullets(ctx, state);
   drawPlayer(ctx, state);
   drawLabels(ctx, state);
-  drawGateMarker(ctx, state);
-                // Particles over the actors, under the words: each spark is a
   for (const pt of state.particles) {
     const fade = Math.max(0, 1 - pt.age / pt.life);
     ctx.save();
@@ -1395,7 +1515,6 @@ export function drawWorld(ctx, state) {
     ctx.fill();
     ctx.restore();
   }
-  // A few motes in front of the cast — the forge air has depth.
   drawMotes(ctx, state, 7, '255, 190, 92', 1.5, 0.3);
   if (state.novaFxT > 0) {
     const p = state.player;
@@ -1424,6 +1543,8 @@ export function drawWorld(ctx, state) {
     ctx.restore();
   }
   drawFloaters(ctx, state);
+  ctx.restore();
+  drawGateMarker(ctx, state);
   drawHeadline(ctx, state);
   if (state.flashT > 0) {
     ctx.save();

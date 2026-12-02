@@ -1,4 +1,3 @@
-// Boot and the one loop. Input is read every frame
 
 import { createWorld, createRandom, STEP } from './world.js';
 import { FOE_TYPES } from './foes.js';
@@ -54,7 +53,6 @@ function paint(screen, best) {
   drawWorld(ctx, state);
   if (screen === 'play' || screen === 'paused') {
     drawHUD(ctx, state);
-        // The pre-wave moment is the bill's: the planning ledger
     if (screen === 'play' && state.banner) drawBill(ctx, state, false);
   }
   if (screen === 'bill') drawBill(ctx, state, true);
@@ -143,7 +141,6 @@ if (shot) {
       else if (screen === 'campaign') screen = campaignFrom;
       else if (screen === 'bill') screen = 'play';
     }
-    // The scrap choice, spent from inside the fight: R repairs, F overcharges.
     if (screen === 'play') {
       if (actions & ACTION_RESTART) world.repair();
       if (actions & ACTION_OVERCHARGE) world.overcharge();
@@ -175,7 +172,7 @@ if (shot) {
       }
     } else {
       accumulator = 0;
-      state.time += 1 / 60; // screens keep breathing (title pulse, prompt blink)
+      state.time += 1 / 60;
     }
     paint(screen, best);
     requestAnimationFrame((t) => frame(t, now, accumulator));

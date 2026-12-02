@@ -1,4 +1,3 @@
-// Shots: the screenshot director. Every judged frame is
 
 import { createFoe } from './foes.js';
 import { formationNameFor } from './waves.js';
@@ -93,7 +92,7 @@ function applyArc(world, count, book, ledger) {
   state.ledger = { ...ledger };
   state.incidents = INCIDENTS.filter((i) => i.wave <= count).map((i) => ({ ...i }));
   for (const type of ['mini', 'darter', 'splitter', 'bulwark', 'maw']) {
-    state.seenTypes[type] = true; // every kind is old news by the staged wave
+    state.seenTypes[type] = true;
   }
 }
 
@@ -119,6 +118,28 @@ function snapshot(state) {
   };
 }
 
+/** Freeze posing under the director's camera: no live foe may sit */
+function clampToCam(state) {
+  const c = state.cam;
+  const x0 = c.x - 628 / c.z, x1 = c.x + 628 / c.z;
+  const y0 = c.y - 422 / c.z, y1 = c.y + 362 / c.z;
+  // HUD furniture in screen space, converted to world rects: staged
+  const hud = [[492, 0, 296, 104], [982, 72, 286, 222], [988, 644, 278, 94]].map(([hx, hy, hw, hh]) => ({
+    x0: c.x + (hx - 640) / c.z, x1: c.x + (hx + hw - 640) / c.z,
+    y0: c.y + (hy - 430) / c.z, y1: c.y + (hy + hh - 430) / c.z,
+  }));
+  for (const foe of state.foes) {
+    if (foe.dead) continue;
+    foe.x = Math.min(x1 - foe.r, Math.max(x0 + foe.r, foe.x));
+    foe.y = Math.min(y1 - foe.r, Math.max(y0 + foe.r, foe.y));
+    hud.forEach((r, zi) => {
+      if (foe.x + foe.r > r.x0 && foe.x - foe.r < r.x1 && foe.y + foe.r > r.y0 && foe.y - foe.r < r.y1) {
+        if (zi === 0 && foe.r < 30) foe.y = r.y1 + foe.r; else foe.x = r.x0 - foe.r;
+      }
+    });
+  }
+}
+
 /** Steer the scripted controller toward a point */
 function toward(state, ctl, tx, ty) {
   const dx = tx - state.player.x;
@@ -135,13 +156,13 @@ export function runCanonicalCover(world) {
   const { state } = world;
   world.reset();
   applyArc(world, 11, BOOK11, LEDGER11);
-  world.startWave(12); // SPIRAL, thirty-two Glooms, no boss
+  world.startWave(12);
   state.banner = null;
   state.phase = 'active';
-  state.novaT = 4.6; // the Scatter is mid-charge, as the HUD will
-  state.spawnT = -2.4; // the wave's stream is mid-lull: its first
+  state.novaT = 4.6;
+  state.spawnT = -2.4;
 
-                                // The staged cast. The three `held` foes are never
+  // The staged cast. The three `held` foes are never
   const bulwark = place(world, 'bulwark', 1150, 650);
   const darter = place(world, 'darter', 130, 120);
   const finalMini = place(world, 'mini', 874, 202);
@@ -149,12 +170,11 @@ export function runCanonicalCover(world) {
   place(world, 'splitter', 560, 252);
   for (const [x, y] of [[810, 395], [832, 382], [854, 369]]) place(world, 'mini', x, y);
   for (const [x, y] of [[612, 562], [630, 582], [648, 602]]) place(world, 'mini', x, y);
-                // The second scoop's quarry: two Splitters converging
   place(world, 'splitter', 905, 470);
   place(world, 'splitter', 935, 520);
   place(world, 'splitter', 960, 430);
 
-        // Wick starts at the cradle's north-west edge
+  // THE TALLER starts at the cradle's north-west edge
   const HOME = { x: 575, y: 445 };
   const FRONT = { x: 545, y: 478 };
   state.player.x = HOME.x;
@@ -192,7 +212,6 @@ export function runCanonicalCover(world) {
       toward(state, ctl, HOME.x, HOME.y);
       if (state.scoopsDrawn > homeDraws) beat = 'out2';
     } else if (beat === 'out2') {
-                                                // Back out to the front: the pot he earns from here stays
       ctl.firing = false;
       if (toward(state, ctl, FRONT.x, FRONT.y)) beat = 'fight2';
     } else if (beat === 'fight2') {
@@ -201,7 +220,6 @@ export function runCanonicalCover(world) {
       aimNearest();
       if (state.scoop <= 5) beat = 'hold';
     } else if (beat === 'hold') {
-                        // Guns still, aim tracking the final Mini while the
       ctl.firing = false;
       ctl.move.x = 0; ctl.move.y = 0;
       ctl.aim.x = finalMini.x;
@@ -225,15 +243,16 @@ export function runCanonicalCover(world) {
     }
     world.step(STEP, ctl);
     if (beat === 'last' && finalMini.dead && lastVolleyAt < 0 && state.embersThrown > thrownBefore) {
-      lastVolleyAt = i; // the Darter volley just left Wick's hand
+      lastVolleyAt = i;
     }
     if (state.over) break;
     if (lastVolleyAt >= 0 && i - lastVolleyAt >= 6) break;
   }
 
-        // Pose the freeze: one dominant headline over the fight
   state.headline = { text: 'EMBER SURGE', sub: 'SCOOPS DRAW 8 · EVERY THROW PAYS DOUBLE', color: '#ffb02e' };
-  state.heroScale = 1.35;
+  state.heroScale = 1.5;
+  state.cam = { x: 672, y: 418, z: 1.42 };
+  clampToCam(state);
   for (const drop of state.drops) drop.labelT = 0;
 
   return snapshot(state);
@@ -244,26 +263,24 @@ export function runCanonicalBoss(world) {
   const { state } = world;
   world.reset();
   applyArc(world, 9, BOOK9, LEDGER9);
-  world.startWave(10); // raises the Maw Rank II and the escort queue
+  world.startWave(10);
   state.banner = null;
   state.phase = 'active';
   state.novaT = 3.2;
-  state.spawnT = -1.4; // the escort stream is mid-lull: its Glooms
+  state.spawnT = -1.4;
 
-        // The Maw, posed west where the frame reads it
+  // The Maw, posed west where the frame reads it
   const maw = state.foes.find((f) => f.type === 'maw');
   maw.x = 285;
   maw.y = 300;
   maw.modeT = 1.0;
 
-        // The escort Wick is working, east of the Core
   place(world, 'splitter', 900, 300);
   place(world, 'mini', 955, 385);
   place(world, 'mini', 885, 475);
   place(world, 'darter', 1120, 180);
   const bulwark = place(world, 'bulwark', 1120, 120);
 
-                                // Wick holds the south-east with the Lance Coal up and
   state.player.x = 720;
   state.player.y = 540;
   state.fireT = 0.1;
@@ -281,7 +298,6 @@ export function runCanonicalBoss(world) {
       let best = null;
       let bestD = Infinity;
       for (const foe of state.foes) {
-                                                                                                                                // East of the Core only: a kill on the Maw's side would
         if (foe.dead || foe.type === 'maw' || foe === bulwark || (foe.x < 700 && foe.y < 340)) continue;
         const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
         if (d < bestD) { bestD = d; best = foe; }
@@ -292,10 +308,12 @@ export function runCanonicalBoss(world) {
     if (state.over) break;
   }
 
-                                // Pose the freeze: the Maw mauled by the fight so far
   maw.hp = 34;
   maw.labelT = 2.8;
   bulwark.labelT = 2.8;
+  state.heroScale = 1.5;
+  state.cam = { x: 620, y: 415, z: 1.35 };
+  clampToCam(state);
 
   return snapshot(state);
 }
@@ -321,7 +339,6 @@ export function stageShot(name, world) {
   }
   if (name === 'gameover' || name === 'over') {
     const snap = runCanonicalCover(world);
-                // The same run, minutes later: the Core went dark.
     state.ledger.kills += 3600;
     state.ledger.chain += 1900;
     state.ledger.surge += 730;
@@ -354,10 +371,10 @@ export function stageShot(name, world) {
     });
     state.player.x = 1120;
     state.player.y = 650;
-                // The aftermath is calm: the fight's floaters have faded
     state.floaters = [];
     state.headline = null;
     state.heroScale = 1;
+    state.cam = null;
     for (const foe of state.foes) {
       foe.labelT = 0;
       foe.flashT = 0;
