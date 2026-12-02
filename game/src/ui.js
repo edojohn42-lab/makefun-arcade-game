@@ -17,8 +17,23 @@ import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST } from './world.js';
  */
 export const MANIFEST = `${WAVE_COUNT} WAVES · ${FORMATION_NAMES.length} FORMATIONS · ${Object.keys(FOE_TYPES).length} FOES · ${Object.keys(WEAPONS).length + 1} WEAPONS · ${Object.keys(POWERUPS).length} POWER-UPS · POT BANKING · EMBER SURGE · CHAIN SCORING`;
 
+/** A hex colour lightened (amt > 0) or darkened (amt < 0) toward white/black. */
+function shade(hex, amt) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const f = (v) => Math.max(0, Math.min(255, Math.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt))));
+  return `rgb(${f(n >> 16)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
+}
+
+/**
+ * A furniture pill with a lit top edge: every panel in the game is filled
+ * through here, so one vertical shade gives the whole HUD consistent light
+ * without moving a single glyph.
+ */
 function pill(ctx, x, y, w, h, fill = INK) {
-  ctx.fillStyle = fill;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, shade(fill, 0.16));
+  g.addColorStop(1, shade(fill, -0.14));
+  ctx.fillStyle = g;
   roundRect(ctx, x, y, w, h, 10);
   ctx.fill();
 }
@@ -264,8 +279,19 @@ export function drawBill(ctx, state, live) {
 export function drawTitle(ctx, state, best) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
   ctx.fillRect(10, 10, 1260, 780);
+  // Lamplight over the paper: a warm pool behind the masthead, edges cooler.
+  const lamp = ctx.createRadialGradient(640, 130, 40, 640, 130, 720);
+  lamp.addColorStop(0, 'rgba(255, 190, 92, 0.20)');
+  lamp.addColorStop(0.6, 'rgba(255, 190, 92, 0.05)');
+  lamp.addColorStop(1, 'rgba(74, 43, 92, 0.07)');
+  ctx.fillStyle = lamp;
+  ctx.fillRect(10, 10, 1260, 780);
   text(ctx, 'A LANTERN-BOT ARENA DEFENCE', 640, 52, 17, TEAL);
-  text(ctx, 'EMBERCORE', 640, 108, 74, INK);
+  const titleGrad = ctx.createLinearGradient(0, 72, 0, 144);
+  titleGrad.addColorStop(0, '#4a3560');
+  titleGrad.addColorStop(0.55, INK);
+  titleGrad.addColorStop(1, '#17101f');
+  text(ctx, 'EMBERCORE', 640, 108, 74, titleGrad);
   ctx.fillStyle = EMBER;
   ctx.fillRect(470, 146, 340, 5);
   text(ctx, 'HOLD THE CORE. BLAST THE GLOOMS BEFORE THEY TOUCH IT.', 640, 172, 21, PLUM);
@@ -280,9 +306,16 @@ export function drawTitle(ctx, state, best) {
   ];
   crown.forEach(([num, labelText], i) => {
     const x = 46 + i * 201;
-    ctx.fillStyle = INK;
+    const tile = ctx.createLinearGradient(0, 196, 0, 272);
+    tile.addColorStop(0, '#42335c');
+    tile.addColorStop(1, '#1d1426');
+    ctx.fillStyle = tile;
     roundRect(ctx, x, 196, 189, 76, 10);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(201, 151, 63, 0.5)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, 196, 189, 76, 10);
+    ctx.stroke();
     text(ctx, String(num), x + 94, 224, 40, AMBER);
     // The tile label is plain fill, no halo: at 13 px a stroked halo would
     // eat the letterforms alive on the black tile.
@@ -301,9 +334,17 @@ export function drawTitle(ctx, state, best) {
     const def = FOE_TYPES[type];
     const x = 40 + i * 248;
     const cx = x + 116;
-    ctx.fillStyle = '#fffdf4';
+    const card = ctx.createLinearGradient(0, 322, 0, 548);
+    card.addColorStop(0, '#fffef9');
+    card.addColorStop(1, '#f3e5c3');
+    ctx.save();
+    ctx.shadowColor = 'rgba(36, 26, 46, 0.3)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = card;
     roundRect(ctx, x, 322, 232, 226, 12);
     ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     roundRect(ctx, x, 322, 232, 226, 12);
@@ -313,6 +354,14 @@ export function drawTitle(ctx, state, best) {
       flashT: 0, labelT: 0, phase: i * 1.3, mode: 'stalk', modeT: 9,
       chargeX: cx, chargeY: 404, rank: type === 'maw' ? 2 : 0, plates: type === 'maw' ? 5 : 0,
     };
+    // A lit stage disc under each cast member: the card is a portrait, lit.
+    const stage = ctx.createRadialGradient(cx, 418, 6, cx, 418, 74);
+    stage.addColorStop(0, 'rgba(255, 190, 92, 0.28)');
+    stage.addColorStop(1, 'rgba(255, 190, 92, 0)');
+    ctx.fillStyle = stage;
+    ctx.beginPath();
+    ctx.arc(cx, 418, 74, 0, Math.PI * 2);
+    ctx.fill();
     drawFoe(ctx, state, foe);
     text(ctx, def.name, cx, 478, 20, INK);
     text(ctx, `BASE ${fmt(def.score)} · BITE ${def.bite}`, cx, 502, 14, PLUM);
@@ -347,7 +396,10 @@ export function drawPaused(ctx) {
  * moment; the moment's own coordinates, restated small.
  */
 function drawLastMoment(ctx, state, x, y, w, h) {
-  ctx.fillStyle = '#f7ead2';
+  const inset = ctx.createRadialGradient(x + w / 2, y + h / 2, 20, x + w / 2, y + h / 2, w * 0.62);
+  inset.addColorStop(0, '#fdf3d3');
+  inset.addColorStop(1, '#ecd9ae');
+  ctx.fillStyle = inset;
   roundRect(ctx, x, y, w, h, 10);
   ctx.fill();
   ctx.strokeStyle = PAPER;
@@ -411,6 +463,14 @@ function drawLastMoment(ctx, state, x, y, w, h) {
  */
 export function drawGameOver(ctx, state, best) {
   ctx.fillStyle = 'rgba(46, 14, 20, 0.97)';
+  ctx.fillRect(10, 10, 1260, 780);
+  // The ledger is lit like a document under a lamp: warm at the head of the
+  // page, deepening maroon toward the foot.
+  const lamp = ctx.createRadialGradient(430, 120, 40, 430, 120, 820);
+  lamp.addColorStop(0, 'rgba(255, 150, 70, 0.14)');
+  lamp.addColorStop(0.55, 'rgba(255, 150, 70, 0.03)');
+  lamp.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
+  ctx.fillStyle = lamp;
   ctx.fillRect(10, 10, 1260, 780);
   text(ctx, 'GAME OVER', 44, 66, 54, PAPER, 'left');
   text(ctx, state.overReason, 44, 108, 24, AMBER, 'left');
@@ -535,9 +595,16 @@ export function drawDashboard(ctx, state) {
   const pts = gradePoints(state);
   const grade = gradeFor(state);
   const nextStep = [...GRADE_STEPS].reverse().find(([, min]) => min > pts);
-  ctx.fillStyle = INK;
+  const gradeBox = ctx.createLinearGradient(0, 40, 0, 148);
+  gradeBox.addColorStop(0, '#42335c');
+  gradeBox.addColorStop(1, '#1d1426');
+  ctx.fillStyle = gradeBox;
   roundRect(ctx, 1122, 40, 108, 108, 12);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(201, 151, 63, 0.5)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 1122, 40, 108, 108, 12);
+  ctx.stroke();
   text(ctx, grade, 1176, 96, 68, PAPER);
   text(ctx, 'RUN GRADE', 1176, 168, 14, PLUM);
   text(ctx, nextStep ? `${pts} PTS · ${nextStep[0]} AT ${nextStep[1]}` : `${pts} PTS · TOP GRADE`, 1108, 168, 14, PLUM, 'right');
