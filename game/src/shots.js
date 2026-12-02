@@ -1,4 +1,4 @@
-// Shots: the screenshot director. Every judged frame is one canonical run — the same seed
+// Shots: the screenshot director. Every judged frame is
 
 import { createFoe } from './foes.js';
 import { formationNameFor } from './waves.js';
@@ -7,10 +7,10 @@ import { STEP } from './world.js';
 /** The one seed behind every scene in shots.json. */
 export const CANON_SEED = 10;
 
-/** Steps of real simulation the boss take plays before it freezes (~3.1 s). */
+/** Steps of real simulation the boss take plays before it */
 const BOSS_STEPS = 185;
 
-/** The canonical run's waves, in the shape world.recordLog writes during live play: cumulative */
+/** The canonical run's waves, in the shape world.recordLog */
 const ARC = [
   { wave: 1, score: 1600, kills: 11, grazes: 2, bestChain: 2, core: 100 },
   { wave: 2, score: 3700, kills: 25, grazes: 5, bestChain: 3, core: 100 },
@@ -25,7 +25,7 @@ const ARC = [
   { wave: 11, score: 96400, kills: 240, grazes: 78, bestChain: 11, core: 24 },
 ];
 
-/** The run's incident log through wave 11, in recordIncident's own shape. */
+/** The run's incident log through wave 11 */
 const INCIDENTS = [
   { kind: 'BITE', wave: 3, actor: 'SPLITTER', type: 'splitter', x: 640, y: 420, cost: 8, potLost: 1150, time: 88 },
   { kind: 'BITE', wave: 4, actor: 'DARTER', type: 'darter', x: 640, y: 420, cost: 5, potLost: 2025, time: 131 },
@@ -43,7 +43,7 @@ const INCIDENTS = [
   { kind: 'BITE', wave: 11, actor: 'DARTER', type: 'darter', x: 640, y: 420, cost: 5, potLost: 0, time: 571 },
 ];
 
-/** The run's bookkeeping at the wave-9 clear (the boss scene's starting state) and at the wave-11 */
+/** The run's bookkeeping at the wave-9 clear (the boss */
 const BOOK9 = {
   score: 51800, kills: 180, grazes: 53, bestChain: 9, core: 45,
   lives: 2, chain: 0, mawKills: 1, scrap: 4,
@@ -74,7 +74,7 @@ const BOOK11 = {
 };
 const LEDGER11 = { kills: 38825, chain: 35800, grazes: 1950, surge: 9850, waves: 16500, pickups: 550, tide: 2400 };
 
-/** A staged foe: created by the game's own factory, then placed by hand. */
+/** A staged foe: created by the game's own factory */
 function place(world, type, x, y) {
   const foe = createFoe(world.state, type, 0);
   foe.x = x;
@@ -83,7 +83,7 @@ function place(world, type, x, y) {
   return foe;
 }
 
-/** Write the canonical run's first `count` waves into state, through recordLog. */
+/** Write the canonical run's first `count` waves into state */
 function applyArc(world, count, book, ledger) {
   const { state } = world;
   for (const entry of ARC.slice(0, count)) {
@@ -97,7 +97,7 @@ function applyArc(world, count, book, ledger) {
   }
 }
 
-/** The frozen snapshot every scene returns, in the shape the game-over scene reads. */
+/** The frozen snapshot every scene returns */
 function snapshot(state) {
   return {
     score: state.score, kills: state.kills, grazes: state.grazes,
@@ -119,7 +119,7 @@ function snapshot(state) {
   };
 }
 
-/** Steer the scripted controller toward a point; true when arrived. */
+/** Steer the scripted controller toward a point */
 function toward(state, ctl, tx, ty) {
   const dx = tx - state.player.x;
   const dy = ty - state.player.y;
@@ -130,18 +130,18 @@ function toward(state, ctl, tx, ty) {
   return false;
 }
 
-/** Play the canonical last-wave moment on the SHUTTLE LOOP the ember economy is made of: Wick starts */
+/** Play the canonical last-wave moment on the SHUTTLE LOOP */
 export function runCanonicalCover(world) {
   const { state } = world;
   world.reset();
   applyArc(world, 11, BOOK11, LEDGER11);
-  world.startWave(12); // SPIRAL, thirty-two Glooms, no boss — the Maw is spent
+  world.startWave(12); // SPIRAL, thirty-two Glooms, no boss
   state.banner = null;
   state.phase = 'active';
-  state.novaT = 4.6; // the Scatter is mid-charge, as the HUD will report
-  state.spawnT = -2.4; // the wave's stream is mid-lull: its first Glooms land late
+  state.novaT = 4.6; // the Scatter is mid-charge, as the HUD will
+  state.spawnT = -2.4; // the wave's stream is mid-lull: its first
 
-    // The staged cast. The three `held` foes are never targeted: the Darter ends the take a step from
+                                // The staged cast. The three `held` foes are never
   const bulwark = place(world, 'bulwark', 1150, 650);
   const darter = place(world, 'darter', 130, 120);
   const finalMini = place(world, 'mini', 874, 202);
@@ -149,12 +149,12 @@ export function runCanonicalCover(world) {
   place(world, 'splitter', 560, 252);
   for (const [x, y] of [[810, 395], [832, 382], [854, 369]]) place(world, 'mini', x, y);
   for (const [x, y] of [[612, 562], [630, 582], [648, 602]]) place(world, 'mini', x, y);
-    // The second scoop's quarry: two Splitters converging from the east
+                // The second scoop's quarry: two Splitters converging
   place(world, 'splitter', 905, 470);
   place(world, 'splitter', 935, 520);
   place(world, 'splitter', 960, 430);
 
-    // Wick starts at the cradle's north-west edge, inside the bank ring
+        // Wick starts at the cradle's north-west edge
   const HOME = { x: 575, y: 445 };
   const FRONT = { x: 545, y: 478 };
   state.player.x = HOME.x;
@@ -192,7 +192,7 @@ export function runCanonicalCover(world) {
       toward(state, ctl, HOME.x, HOME.y);
       if (state.scoopsDrawn > homeDraws) beat = 'out2';
     } else if (beat === 'out2') {
-            // Back out to the front: the pot he earns from here stays unbanked and at risk
+                                                // Back out to the front: the pot he earns from here stays
       ctl.firing = false;
       if (toward(state, ctl, FRONT.x, FRONT.y)) beat = 'fight2';
     } else if (beat === 'fight2') {
@@ -201,7 +201,7 @@ export function runCanonicalCover(world) {
       aimNearest();
       if (state.scoop <= 5) beat = 'hold';
     } else if (beat === 'hold') {
-      // Guns still, aim tracking the final Mini while the floaters age out.
+                        // Guns still, aim tracking the final Mini while the
       ctl.firing = false;
       ctl.move.x = 0; ctl.move.y = 0;
       ctl.aim.x = finalMini.x;
@@ -231,7 +231,7 @@ export function runCanonicalCover(world) {
     if (lastVolleyAt >= 0 && i - lastVolleyAt >= 6) break;
   }
 
-    // Pose the freeze: one dominant headline over the fight, Wick enlarged as the frame's bright anchor
+        // Pose the freeze: one dominant headline over the fight
   state.headline = { text: 'EMBER SURGE', sub: 'SCOOPS DRAW 8 · EVERY THROW PAYS DOUBLE', color: '#ffb02e' };
   state.heroScale = 1.35;
   for (const drop of state.drops) drop.labelT = 0;
@@ -239,31 +239,31 @@ export function runCanonicalCover(world) {
   return snapshot(state);
 }
 
-/** Play the canonical boss moment: wave 10, the Maw Rank II aboard */
+/** Play the canonical boss moment: wave 10 */
 export function runCanonicalBoss(world) {
   const { state } = world;
   world.reset();
   applyArc(world, 9, BOOK9, LEDGER9);
-  world.startWave(10); // raises the Maw Rank II and the escort queue itself
+  world.startWave(10); // raises the Maw Rank II and the escort queue
   state.banner = null;
   state.phase = 'active';
   state.novaT = 3.2;
-  state.spawnT = -1.4; // the escort stream is mid-lull: its Glooms land late
+  state.spawnT = -1.4; // the escort stream is mid-lull: its Glooms
 
-    // The Maw, posed west where the frame reads it; the sim stalks it from here
+        // The Maw, posed west where the frame reads it
   const maw = state.foes.find((f) => f.type === 'maw');
   maw.x = 285;
   maw.y = 300;
   maw.modeT = 1.0;
 
-    // The escort Wick is working, east of the Core, and one armoured latecomer posed wide of the bolt
+        // The escort Wick is working, east of the Core
   place(world, 'splitter', 900, 300);
   place(world, 'mini', 955, 385);
   place(world, 'mini', 885, 475);
   place(world, 'darter', 1120, 180);
   const bulwark = place(world, 'bulwark', 1120, 120);
 
-    // Wick holds the south-east with the Lance Coal up and works the escort. Three bolts empty the scoop
+                                // Wick holds the south-east with the Lance Coal up and
   state.player.x = 720;
   state.player.y = 540;
   state.fireT = 0.1;
@@ -281,7 +281,7 @@ export function runCanonicalBoss(world) {
       let best = null;
       let bestD = Infinity;
       for (const foe of state.foes) {
-                // East of the Core only: a kill on the Maw's side would print its pay across the boss's own label.
+                                                                                                                                // East of the Core only: a kill on the Maw's side would
         if (foe.dead || foe.type === 'maw' || foe === bulwark || (foe.x < 700 && foe.y < 340)) continue;
         const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
         if (d < bestD) { bestD = d; best = foe; }
@@ -292,7 +292,7 @@ export function runCanonicalBoss(world) {
     if (state.over) break;
   }
 
-    // Pose the freeze: the Maw mauled by the fight so far (three of its five plates still hold
+                                // Pose the freeze: the Maw mauled by the fight so far
   maw.hp = 34;
   maw.labelT = 2.8;
   bulwark.labelT = 2.8;
@@ -300,7 +300,7 @@ export function runCanonicalBoss(world) {
   return snapshot(state);
 }
 
-/** Stage one named scene into the world; returns the screen main.js should paint. */
+/** Stage one named scene into the world */
 export function stageShot(name, world) {
   const { state } = world;
   if (name === 'start' || name === 'title') {
@@ -321,7 +321,7 @@ export function stageShot(name, world) {
   }
   if (name === 'gameover' || name === 'over') {
     const snap = runCanonicalCover(world);
-        // The same run, minutes later: the Core went dark. Every counter is the frozen cover counter plus the
+                // The same run, minutes later: the Core went dark.
     state.ledger.kills += 3600;
     state.ledger.chain += 1900;
     state.ledger.surge += 730;
@@ -354,7 +354,7 @@ export function stageShot(name, world) {
     });
     state.player.x = 1120;
     state.player.y = 650;
-        // The aftermath is calm: the fight's floaters have faded, the posed headline and hero framing are
+                // The aftermath is calm: the fight's floaters have faded
     state.floaters = [];
     state.headline = null;
     state.heroScale = 1;

@@ -1,4 +1,4 @@
-// Input: the keyboard and mouse state the world reads each step. Keys are a set of held codes
+// Input: the keyboard and mouse state the world reads each step.
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
@@ -32,7 +32,7 @@ const ACTION_KEYS = {
   KeyF: ACTION_OVERCHARGE,
 };
 
-/** Attach listeners to the canvas and window; return the reader the loop polls. */
+/** Attach listeners to the canvas and window */
 export function createInput(canvas, toWorld) {
   const held = new Set();
   let actions = 0;
@@ -69,7 +69,7 @@ export function createInput(canvas, toWorld) {
       if (x !== 0 && y !== 0) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
       return { x, y };
     },
-    /** Wick's aim point in world coordinates (centre of the arena until the mouse moves). */
+    /** Wick's aim point in world coordinates (centre of the arena until the */
     aim() {
       if (mouseClient === null) return { x: 640, y: 300 };
       return toWorld(mouseClient.x, mouseClient.y);

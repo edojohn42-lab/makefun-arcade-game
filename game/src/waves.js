@@ -1,33 +1,33 @@
-// Waves: the twelve scripted waves and the six named formations they are built from.
+// Waves: the twelve scripted waves and the six named
 
 export const FORMATION_NAMES = ['CROSSFIRE', 'PINWHEEL', 'PINCER', 'SPIRAL', 'SPLIT RAIN', 'MAW ESCORT'];
 
-/** The scripted campaign: formation index into FORMATION_NAMES, per wave 1..12. */
+/** The scripted campaign: formation index into */
 const WAVE_FORMATIONS = [0, 1, 2, 3, 4, 4, 1, 0, 2, 5, 4, 3];
 
-/** How many scripted waves the campaign promises (overtime runs past it). */
+/** How many scripted waves the campaign promises (overtime */
 export const WAVE_COUNT = WAVE_FORMATIONS.length;
 
-/** The two mid-run events the world clock deals (see world.js's event clock): each is announced five */
+/** The two mid-run events the world clock deals (see */
 export const EVENT_TYPES = {
   emberfall: { name: 'EMBERFALL', tag: 'LOOSE EMBERS RAIN — SCOOP THEM FREE' },
   gloomtide: { name: 'GLOOMTIDE', tag: 'THE EDGE PAYS +50% FOR 10 S' },
 };
 
-/** The formation index wave `n` fights under — scripted, then the overtime cycle. */
+/** The formation index wave `n` fights under — scripted */
 export function formationIndexFor(n) {
   return n <= WAVE_COUNT ? WAVE_FORMATIONS[n - 1] : (n * 7) % FORMATION_NAMES.length;
 }
 
-/** The formation name wave `n` fights under. Pure lookup: spends no randomness. */
+/** The formation name wave `n` fights under. */
 export function formationNameFor(n) {
   return FORMATION_NAMES[formationIndexFor(n)];
 }
 
-/** Waves that bring the boss, and the Maw's hit points in each. */
+/** Waves that bring the boss, and the Maw's hit points in */
 export const BOSS_WAVES = { 5: 40, 10: 70 };
 
-/** The Maw's rematch ladder: every return raises its rank and adds breakable armour plates. */
+/** The Maw's rematch ladder: every return raises its rank */
 export function bossProfileFor(n) {
   const scriptedHp = BOSS_WAVES[n];
   const overtimeHp = n > 12 && n % 5 === 0 ? 70 + (n - 10) * 4 : 0;
@@ -41,12 +41,12 @@ export function bossProfileFor(n) {
   };
 }
 
-/** Roman rank for the Maw's intent card and cast card (I, II, III, IV). */
+/** Roman rank for the Maw's intent card and cast card (I */
 export function rankRoman(rank) {
   return ['I', 'II', 'III', 'IV', 'V', 'VI'][rank - 1] ?? String(rank);
 }
 
-/** Foe mix per wave as [type, count] pairs (boss waves list only the escort trickle). */
+/** Foe mix per wave as [type, count] pairs (boss waves */
 const WAVE_MIXES = [
   [['mini', 8], ['darter', 3]],
   [['mini', 8], ['darter', 6]],
@@ -62,31 +62,31 @@ const WAVE_MIXES = [
   [['darter', 12], ['splitter', 7], ['bulwark', 5], ['mini', 8]],
 ];
 
-/** Seconds between the first and last spawn of a wave, before overtime tightening. */
+/** Seconds between the first and last spawn of a wave */
 function spreadFor(wave) {
   return Math.max(9, 20 - wave * 0.7);
 }
 
-/** The rim angle (radians, 0 = east, clockwise) a formation gives its `index`-th foe. */
+/** The rim angle (radians, 0 = east */
 function formationAngle(formation, index, total, rng) {
   const jitter = (rng() - 0.5) * 0.14;
   switch (formation) {
-    case 0: // CROSSFIRE: pulses from the four cardinal gates in turn
+    case 0: // CROSSFIRE: pulses from the four cardinal
       return Math.floor(index / 3) * (Math.PI / 2) + jitter;
-    case 1: // PINWHEEL: the gate rotates steadily, four arms
+    case 1: // PINWHEEL: the gate rotates steadily
       return index * 0.62 + jitter;
-    case 2: // PINCER: two clusters on opposite sides, sweeping toward each other
+    case 2: // PINCER: two clusters on opposite sides
       return (index % 2 === 0 ? -0.7 : Math.PI - 0.7) + Math.floor(index / 2) * 0.09 + jitter;
-    case 3: // SPIRAL: one gate winding slowly all the way around
+    case 3: // SPIRAL: one gate winding slowly all the way
       return index * ((Math.PI * 2) / Math.max(8, total)) * 1.6 + jitter;
     case 4: // SPLIT RAIN: a row along the top rim
       return -Math.PI / 2 + (index / Math.max(1, total - 1) - 0.5) * 1.9 + jitter;
-    default: // MAW ESCORT: everything trails in behind the boss's gate
+    default: // MAW ESCORT: everything trails in behind the
       return -Math.PI / 2 + (rng() - 0.5) * 1.1;
   }
 }
 
-/** Build wave `n` (1-based): { formation, bossHp, bossRank, bossPlates, events }. */
+/** Build wave `n` (1-based): { formation, bossHp */
 export function buildWave(n, rng) {
   const scripted = n <= 12;
   const formation = formationIndexFor(n);
@@ -96,7 +96,7 @@ export function buildWave(n, rng) {
     ? WAVE_MIXES[n - 1]
     : [['darter', 10], ['splitter', 6], ['bulwark', 4], ['mini', 8]];
   const scale = scripted ? 1 : 1 + (n - 12) * 0.12;
-    // Interleave the mix round-robin so a wave opens mixed instead of emptying one type at a time: one of
+                // Interleave the mix round-robin so a wave opens mixed
   const queues = mix.map(([type, count]) => ({ type, left: Math.round(count * scale) }));
   const flat = [];
   let remaining = queues.reduce((sum, q) => sum + q.left, 0);

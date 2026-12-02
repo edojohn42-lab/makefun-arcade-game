@@ -1,4 +1,4 @@
-// Boot and the one loop. Input is read every frame; the world advances in fixed 1/60 s steps
+// Boot and the one loop. Input is read every frame
 
 import { createWorld, createRandom, STEP } from './world.js';
 import { FOE_TYPES } from './foes.js';
@@ -54,7 +54,7 @@ function paint(screen, best) {
   drawWorld(ctx, state);
   if (screen === 'play' || screen === 'paused') {
     drawHUD(ctx, state);
-    // The pre-wave moment is the bill's: the planning ledger, not a bare banner.
+        // The pre-wave moment is the bill's: the planning ledger
     if (screen === 'play' && state.banner) drawBill(ctx, state, false);
   }
   if (screen === 'bill') drawBill(ctx, state, true);

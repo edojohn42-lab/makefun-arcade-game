@@ -59,7 +59,7 @@ export function createAudio() {
   function play(name) {
     const cue = CUES[name];
     if (!cue || !ctx) return;
-    // Throttle the chatty cues so a held trigger is a hum, not a stack of beeps.
+        // Throttle the chatty cues so a held trigger is a hum
     const now = performance.now();
     if (name === 'shoot' && now - (lastPlayed.shoot ?? 0) < 70) return;
     if (name === 'hit' && now - (lastPlayed.hit ?? 0) < 50) return;

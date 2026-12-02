@@ -1,4 +1,4 @@
-// Weapons: Wick's two throws and the Scatter, and the three power-ups foes drop. Wick owns no gun
+// Weapons: Wick's two throws and the Scatter
 
 export const WEAPONS = {
   flare: { name: 'FLARE SCOOP', hint: 'SPRAY THE SWARM · 1 EMBER', rate: 0.14, speed: 740, life: 0.55, cost: 1 },
@@ -20,7 +20,7 @@ export function damageNow(state, base) {
   return state.player.lensT > 0 ? base * 2 : base;
 }
 
-/** Throw toward the aim point; the caller passes its cooldown through state.fireT. */
+/** Throw toward the aim point; the caller passes its cooldown through */
 export function fireWeapon(state, aim) {
   const p = state.player;
   const gun = WEAPONS[state.weapon];
@@ -55,7 +55,7 @@ export function fireWeapon(state, aim) {
   return gun.rate * (charged ? 0.55 : 1);
 }
 
-/** Scatter: throw the ENTIRE remaining scoop radially. Empty-handed it does nothing and says so */
+/** Scatter: throw the ENTIRE remaining scoop radially. */
 export function fireScatter(state, fx) {
   if (state.novaT > 0) return false;
   const p = state.player;
@@ -79,7 +79,7 @@ export function fireScatter(state, fx) {
   return true;
 }
 
-/** Advance bullets: move, expire, and report each foe struck through fx.hitFoe (the world owns death */
+/** Advance bullets: move, expire, and report each foe struck through */
 export function updateBullets(state, dt, fx) {
   const kept = [];
   for (const b of state.bullets) {
@@ -103,7 +103,7 @@ export function updateBullets(state, dt, fx) {
   state.bullets = kept;
 }
 
-/** Drop a power-up at (x, y): kind is rolled by the world, motion is a short drift. */
+/** Drop a power-up at (x, y): kind is rolled by the world */
 export function spawnDrop(state, kind, x, y, angle) {
   const drop = {
     kind, x, y,
@@ -114,7 +114,7 @@ export function spawnDrop(state, kind, x, y, angle) {
   return drop;
 }
 
-/** Advance drops: drift, settle, expire; report a pickup when Wick reaches one. */
+/** Advance drops: drift, settle, expire; report a pickup when Wick reaches */
 export function updateDrops(state, dt, fx) {
   const p = state.player;
   const kept = [];

@@ -1,6 +1,6 @@
-// Foes: the five Glooms — what each one is (the table), how it walks in from the rim
+// Foes: the five Glooms — what each one is (the table)
 
-/** The five Glooms. `answer` is the counter each foe carries on its label and on the wave bill */
+/** The five Glooms. `answer` is the counter each foe */
 export const FOE_TYPES = {
   mini:     { name: 'MINI',     tag: 'SLOW · FRAGILE',        r: 17,  hp: 1,  speed: 62,  bite: 3,  score: 50,  answer: 'ANY THROW ANSWERS' },
   darter:   { name: 'DARTER',   tag: 'FAST · WEAVES',         r: 24,  hp: 1,  speed: 132, bite: 5,  score: 100, answer: 'FLARE FAN CATCHES IT' },
@@ -9,7 +9,7 @@ export const FOE_TYPES = {
   maw:      { name: 'THE MAW',  tag: 'IT CHARGES WHEN THE RING FILLS', r: 105, hp: 40, speed: 24, bite: 0, score: 5000, answer: 'LANCE PIERCES ITS HIDE' },
 };
 
-/** Rim spawn point for an angle: an ellipse around the Core, kept inside the arena. */
+/** Rim spawn point for an angle: an ellipse around the Core */
 export function rimPoint(state, angle) {
   const x = state.coreX + Math.cos(angle) * 600;
   const y = state.coreY + Math.sin(angle) * 350;
@@ -19,7 +19,7 @@ export function rimPoint(state, angle) {
   };
 }
 
-/** A fresh foe of `type` walking in from rim `angle`. `hp` overrides the table (the Maw). */
+/** A fresh foe of `type` walking in from rim `angle`. */
 export function createFoe(state, type, angle, hp) {
   const def = FOE_TYPES[type];
   const at = rimPoint(state, angle);
@@ -30,14 +30,14 @@ export function createFoe(state, type, angle, hp) {
     r: def.r,
     hp: hp ?? def.hp,
     maxHp: hp ?? def.hp,
-    phase: angle * 7 % (Math.PI * 2), // wobble offset, from the spawn angle: deterministic
+    phase: angle * 7 % (Math.PI * 2), // wobble offset, from the spawn angle: determi
     labelT: 0,
     flashT: 0,
-        // Tide flag (a Gloomtide Gloom pays +50%) and the Maw's stolen cargo: embers and pot it is carrying
+                                // Tide flag (a Gloomtide Gloom pays +50%) and the Maw's
     tide: false,
     stolen: 0,
     stolenPot: 0,
-        // Maw-only behaviour state. Rank and plates are set by the world from waves.js's rematch ladder when
+                                // Maw-only behaviour state. Rank and plates are set by
     mode: 'stalk',
     modeT: 0,
     chargeX: 0,
@@ -48,13 +48,13 @@ export function createFoe(state, type, angle, hp) {
   };
 }
 
-/** Armour plates still whole on a Maw: one plate per equal share of its hide. */
+/** Armour plates still whole on a Maw: one plate per equal */
 export function platesLeft(foe) {
   if (foe.type !== 'maw' || !foe.plates) return 0;
   return Math.max(0, Math.ceil((Math.max(0, foe.hp) / foe.maxHp) * foe.plates));
 }
 
-/** Speed right now: Ember Surge hastens every Gloom, the Maw least of all. */
+/** Speed right now: Ember Surge hastens every Gloom */
 export function speedNow(state, foe) {
   const base = FOE_TYPES[foe.type].speed;
   if (!state.surgeT || state.surgeT <= 0) return base;
@@ -70,7 +70,7 @@ function stepToward(state, foe, dt, tx, ty, speed) {
   return dist;
 }
 
-/** Advance one foe. `fx` is the world's effect surface: biteCore(foe), hurtPlayer(why), spawnMini(x */
+/** Advance one foe. `fx` is the world's effect surface */
 export function updateFoe(state, foe, dt, fx) {
   const def = FOE_TYPES[foe.type];
   foe.flashT = Math.max(0, foe.flashT - dt);
@@ -82,7 +82,7 @@ export function updateFoe(state, foe, dt, fx) {
   let tx = state.coreX;
   let ty = state.coreY;
   if (foe.type === 'darter') {
-    // Weave: aim at a point swung side to side across the line to the Core.
+        // Weave: aim at a point swung side to side across the
     foe.phase += dt * 5.2;
     const px = -(state.coreY - foe.y);
     const py = state.coreX - foe.x;
@@ -99,7 +99,7 @@ export function updateFoe(state, foe, dt, fx) {
   return true;
 }
 
-/** The Maw: stalk to its ring, hold it, call Minis, and charge Wick on a telegraph. */
+/** The Maw: stalk to its ring, hold it, call Minis */
 function updateMaw(state, foe, dt, fx, distCore) {
   const p = state.player;
   foe.modeT -= dt;
@@ -112,7 +112,7 @@ function updateMaw(state, foe, dt, fx, distCore) {
   }
   switch (foe.mode) {
     case 'stalk': {
-      // Close to a 265 px ring around the Core, then drift slowly along it.
+            // Close to a 265 px ring around the Core
       if (distCore > 265) stepToward(state, foe, dt, state.coreX, state.coreY, speedNow(state, foe));
       else {
         foe.phase += dt * 0.25;
@@ -128,7 +128,7 @@ function updateMaw(state, foe, dt, fx, distCore) {
       break;
     }
     case 'telegraph': {
-      // The aim locks onto where Wick stands as the ring fills — moving breaks the line.
+            // The aim locks onto where Wick stands as the ring fills
       foe.chargeX = p.x;
       foe.chargeY = p.y;
       if (foe.modeT <= 0) { foe.mode = 'charge'; foe.modeT = 0.55; fx.cue('charge'); }
@@ -141,7 +141,7 @@ function updateMaw(state, foe, dt, fx, distCore) {
       if (before > foe.r * 0.8 && after <= foe.r * 0.8 + p.r) fx.hurtPlayer('THE MAW RAN YOU DOWN', foe.type);
       foe.x = Math.min(1210, Math.max(70, foe.x));
       foe.y = Math.min(716, Math.max(120, foe.y));
-            // A charge Wick dodges from the cradle can carry the Maw into the Core itself
+                                                // A charge Wick dodges from the cradle can carry the Maw
       if (Math.hypot(state.coreX - foe.x, state.coreY - foe.y) < state.coreR + foe.r * 0.55) {
         fx.biteCore(foe);
         foe.mode = 'recover';
