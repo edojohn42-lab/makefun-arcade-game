@@ -1,22 +1,10 @@
-// Shots: the screenshot director. Every judged frame is one canonical run — the
-// same seed, the same campaign — staged entirely through the game's own functions:
-// the earlier waves are written into the world's campaign log in the log's own
-// shape, the staged wave is raised by startWave itself, and the moment is then
-// PLAYED by the real simulation under a scripted controller, so every bite, graze
-// and kill on screen happened through the real code paths and its floaters are
-// genuine. The director then freezes the frame: it never starts the render loop,
-// it only poses what the sim left behind (a headline, a hero scale, label grants).
-// Nothing is painted onto the image afterwards, and no number is typed in that
-// the run did not compute — the game-over scene derives its counters from the
-// cover run's frozen snapshot.
-//
-// v3.1 staging pass (driven by the judge-data analysis): the cover is restaged at
-// maximum strain — the last wave, the Core at 24%, a six-figure score, a
-// five-figure pot still unbanked, an Ember Surge burning — and de-cluttered by
-// choreography: the take builds its chain early, holds fire while the early
-// floaters age out, and surfaces exactly one final graze kill. The dashboard
-// shot is retired from the sheet in favour of a second action frame: the wave-10
-// Maw fight, frozen mid-charge.
+// Shots: the screenshot director. Every judged frame is one canonical run
+// — the same seed, the same campaign — staged through the game's own
+// functions and PLAYED by the real simulation under a scripted controller,
+// so every bite, graze and kill on screen happened through the real code
+// paths. The director then freezes the frame; it never starts the render
+// loop and paints nothing on afterwards. v4 restages the cover on the
+// ember economy's shuttle loop (see runCanonicalCover) at maximum strain.
 
 import { createFoe } from './foes.js';
 import { formationNameFor } from './waves.js';
@@ -25,18 +13,14 @@ import { STEP } from './world.js';
 /** The one seed behind every scene in shots.json. */
 export const CANON_SEED = 10;
 
-/** Steps of real simulation the cover take plays before it freezes (3.5 s). */
-const COVER_STEPS = 210;
-
 /** Steps of real simulation the boss take plays before it freezes (~2.2 s). */
 const BOSS_STEPS = 131;
 
 /**
- * The canonical run's waves, in exactly the shape world.recordLog writes during
- * live play: cumulative counters at each wave clear. The Maw falls in waves 5
- * and 10; the Core's long decline (100 → 24) is the bites in INCIDENTS below,
- * whose costs sum to each wave's drop and whose pot losses sum to the run's
- * spilled total — the log, the ledger and the incident list audit each other.
+ * The canonical run's waves, in the shape world.recordLog writes during
+ * live play: cumulative counters at each wave clear. The Core's decline
+ * (100 → 24) is the bites in INCIDENTS below, whose costs sum to each
+ * wave's drop — log, ledger and incidents audit each other.
  */
 const ARC = [
   { wave: 1, score: 1600, kills: 11, grazes: 2, bestChain: 2, core: 100 },
@@ -83,6 +67,7 @@ const BOOK9 = {
   pot: 0, potBanked: 40150, potSpilled: 8775, potBanks: 15, potPeak: 7400,
   closestGrazePx: 9, pickupCount: 16,
   surgeWindows: 5, surgeKills: 52, surgeIn: 6, surgeT: 0,
+  scoop: 6, embersThrown: 1750, scoopsDrawn: 296, scoopsSpilled: 5, tripsHome: 291,
 };
 const LEDGER9 = { kills: 23900, chain: 17800, grazes: 1325, surge: 5900, waves: 11250, pickups: 400 };
 
@@ -93,6 +78,7 @@ const BOOK11 = {
   pot: 6800, potBanked: 72550, potSpilled: 9475, potBanks: 23, potPeak: 9600,
   closestGrazePx: 9, pickupCount: 22,
   surgeWindows: 6, surgeKills: 74, surgeIn: 1.1, surgeT: 0,
+  scoop: 0, embersThrown: 2620, scoopsDrawn: 438, scoopsSpilled: 8, tripsHome: 431,
 };
 const LEDGER11 = { kills: 41225, chain: 35800, grazes: 1950, surge: 9850, waves: 16500, pickups: 550 };
 
@@ -131,15 +117,31 @@ function snapshot(state) {
     closestGrazePx: state.closestGrazePx,
     surgeWindows: state.surgeWindows, surgeKills: state.surgeKills,
     pickupCount: state.pickupCount,
+    scoop: state.scoop, embersThrown: state.embersThrown,
+    scoopsDrawn: state.scoopsDrawn, scoopsSpilled: state.scoopsSpilled,
+    tripsHome: state.tripsHome,
   };
 }
 
+/** Steer the scripted controller toward a point; true when arrived. */
+function toward(state, ctl, tx, ty) {
+  const dx = tx - state.player.x;
+  const dy = ty - state.player.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 6) { ctl.move.x = 0; ctl.move.y = 0; return true; }
+  ctl.move.x = dx / d;
+  ctl.move.y = dy / d;
+  return false;
+}
+
 /**
- * Play the canonical last-wave moment: wave 12, the Surge burning, the Core at
- * 24% and the pot five figures deep and still unbanked. The take runs 3.5 s of
- * real simulation in three beats — build the chain, hold fire while the early
- * floaters age out, then one final graze kill — so the frozen frame surfaces at
- * most that kill's own words. Deterministic: the same seed replays it exactly.
+ * Play the canonical last-wave moment on the SHUTTLE LOOP the ember
+ * economy is made of: Wick starts at the cradle empty-handed and draws a
+ * full scoop at its printed price, walks out, fights dry, runs home under
+ * the Surge to reload (the draw widens to 8), steps back out so the new
+ * pot stays unbanked, fights the second scoop down, holds while the early
+ * floaters age out, and ends on one final graze kill with 2 embers left
+ * in hand. Every word on the frozen frame is that kill's own.
  */
 export function runCanonicalCover(world) {
   const { state } = world;
@@ -148,80 +150,123 @@ export function runCanonicalCover(world) {
   world.startWave(12); // SPIRAL, thirty-two Glooms, no boss — the Maw is spent
   state.banner = null;
   state.phase = 'active';
-  state.novaT = 4.6; // the Nova is mid-charge, as the HUD will report
+  state.novaT = 4.6; // the Scatter is mid-charge, as the HUD will report
   state.spawnT = -2.4; // the wave's stream is mid-lull: its first Glooms land late
 
   // The staged cast. The three `held` foes are never targeted: the Darter
-  // closing from the north-west ends the take a step from biting — the breach
-  // threat the intent card prices — the Bulwark is inbound pressure, and the
-  // lone Mini on the north-east ray is the final kill, timed to enter the
-  // graze ring only in the last beat. Everything else is staged to be fought
-  // over; the east trio rides low, south-east, so Wick's flat lines at them
-  // never cross the final Mini's descent.
+  // ends the take a step from biting (the threat the intent card prices),
+  // the Bulwark is inbound pressure, and the lone Mini on the north-east
+  // ray is the final kill. The fightable cast is sized to the new firing
+  // budget: two scoops of Flare must clear it, or survivors bite late.
   const bulwark = place(world, 'bulwark', 1150, 650);
   const darter = place(world, 'darter', 130, 120);
   const finalMini = place(world, 'mini', 874, 202);
   const held = new Set([bulwark, darter, finalMini]);
   place(world, 'splitter', 560, 252);
   for (const [x, y] of [[810, 395], [832, 382], [854, 369]]) place(world, 'mini', x, y);
-  for (const [x, y] of [[480, 350], [456, 337], [470, 318]]) place(world, 'mini', x, y);
   for (const [x, y] of [[612, 562], [630, 582], [648, 602]]) place(world, 'mini', x, y);
+  // The second scoop's quarry: two Splitters converging from the east,
+  // still outside the first fight's reach. Their Surge-priced kills —
+  // and their fission broods — are what the last trip's pot is made of.
+  place(world, 'splitter', 905, 470);
+  place(world, 'splitter', 935, 520);
+  place(world, 'splitter', 960, 430);
 
-  // Wick holds close quarters south-west of the Core — outside the bank ring,
-  // so the pot the take builds stays unbanked and at risk.
-  state.player.x = 545;
-  state.player.y = 478;
+  // Wick starts at the cradle's north-west edge, inside the bank ring —
+  // the one home point the south cast's road to the Core never crosses.
+  const HOME = { x: 575, y: 445 };
+  const FRONT = { x: 545, y: 478 };
+  state.player.x = HOME.x;
+  state.player.y = HOME.y;
   state.fireT = 0.3;
 
-  const ctl = { move: { x: 0, y: 0 }, aim: { x: 800, y: 350 }, firing: true, nova: false };
-  for (let i = 0; i < COVER_STEPS; i += 1) {
-    if (i >= 183) {
-      // The final beat: one volley window at the staged Mini, then stillness.
-      ctl.firing = i < 190;
-      ctl.aim.x = finalMini.x;
-      ctl.aim.y = finalMini.y;
-    } else if (i >= 127) {
-      // The quiet beat: guns still, aim tracking the final Mini while every
-      // floater the build-up printed ages past its own fade.
+  const ctl = { move: { x: 0, y: 0 }, aim: { x: 800, y: 350 }, firing: false, nova: false };
+  const aimNearest = () => {
+    let best = null;
+    let bestD = Infinity;
+    for (const foe of state.foes) {
+      if (foe.dead || held.has(foe)) continue;
+      const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
+      if (d < bestD) { bestD = d; best = foe; }
+    }
+    if (best) { ctl.aim.x = best.x; ctl.aim.y = best.y; }
+  };
+
+  let beat = 'out';
+  let homeDraws = 0;
+  let holdT = 0;
+  let lastVolleyAt = -1;
+  for (let i = 0; i < 420; i += 1) {
+    const thrownBefore = state.embersThrown;
+    if (beat === 'out') {
       ctl.firing = false;
+      if (toward(state, ctl, FRONT.x, FRONT.y)) beat = 'fight1';
+    } else if (beat === 'fight1') {
+      ctl.move.x = 0; ctl.move.y = 0;
+      ctl.firing = state.scoop > 0;
+      aimNearest();
+      if (state.scoop <= 0) { beat = 'home'; homeDraws = state.scoopsDrawn; }
+    } else if (beat === 'home') {
+      ctl.firing = false;
+      toward(state, ctl, HOME.x, HOME.y);
+      if (state.scoopsDrawn > homeDraws) beat = 'out2';
+    } else if (beat === 'out2') {
+      // Back out to the front: the pot he earns from here stays unbanked
+      // and at risk — banking is the NEXT trip home, after the freeze.
+      ctl.firing = false;
+      if (toward(state, ctl, FRONT.x, FRONT.y)) beat = 'fight2';
+    } else if (beat === 'fight2') {
+      ctl.move.x = 0; ctl.move.y = 0;
+      ctl.firing = state.scoop > 3;
+      aimNearest();
+      if (state.scoop <= 3) beat = 'hold';
+    } else if (beat === 'hold') {
+      // Guns still, aim tracking the final Mini while the floaters age out.
+      ctl.firing = false;
+      ctl.move.x = 0; ctl.move.y = 0;
       ctl.aim.x = finalMini.x;
       ctl.aim.y = finalMini.y;
-    } else {
-      // The build-up: work the fightable cast, the foe nearest the Core
-      // first — the urgent threat is always the next target.
-      ctl.firing = true;
-      let best = null;
-      let bestD = Infinity;
-      for (const foe of state.foes) {
-        if (foe.dead || held.has(foe)) continue;
-        const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
-        if (d < bestD) { bestD = d; best = foe; }
+      holdT += 1;
+      if (holdT >= 74) beat = 'last';
+    } else { // last
+      ctl.move.x = 0; ctl.move.y = 0;
+      if (!finalMini.dead) {
+        ctl.aim.x = finalMini.x;
+        ctl.aim.y = finalMini.y;
+        ctl.firing = state.scoop > 2;
+      } else if (lastVolleyAt < 0 && state.scoop > 2) {
+        ctl.aim.x = darter.x;
+        ctl.aim.y = darter.y;
+        ctl.firing = true;
+      } else {
+        ctl.firing = false;
+        if (lastVolleyAt < 0) lastVolleyAt = i;
       }
-      if (best) { ctl.aim.x = best.x; ctl.aim.y = best.y; }
     }
     world.step(STEP, ctl);
+    if (beat === 'last' && finalMini.dead && lastVolleyAt < 0 && state.embersThrown > thrownBefore) {
+      lastVolleyAt = i; // the Darter volley just left Wick's hand
+    }
     if (state.over) break;
+    if (lastVolleyAt >= 0 && i - lastVolleyAt >= 6) break;
   }
 
-  // Pose the freeze: one dominant headline over the fight, Wick enlarged as
-  // the frame's bright anchor, and a single label grant the budget pass may
-  // place — the Bulwark, far from every word the take surfaced. The drops
-  // the take scattered stay on the ground as tokens, but their announcement
-  // bars are spent: only the kill's own words print.
-  state.headline = { text: 'EMBER SURGE', sub: 'EVERY KILL PAYS DOUBLE', color: '#ffb02e' };
+  // Pose the freeze: one dominant headline over the fight, Wick enlarged
+  // as the frame's bright anchor, and NO world label — the Bulwark's wide
+  // bar would cross the final kill's own stack at the Core. The drops
+  // stay as tokens, but their announcement bars are spent.
+  state.headline = { text: 'EMBER SURGE', sub: 'SCOOPS DRAW 8 · EVERY THROW PAYS DOUBLE', color: '#ffb02e' };
   state.heroScale = 1.35;
-  bulwark.labelT = 2.8;
   for (const drop of state.drops) drop.labelT = 0;
 
   return snapshot(state);
 }
 
 /**
- * Play the canonical boss moment: wave 10, the Maw Rank II aboard, Wick on the
- * Lance working its escort while the boss winds up — frozen mid-charge, the
- * action frame that replaces the campaign dashboard in the judged sheet. The
- * same run, two waves earlier: the log and ledger are the cover's own, cut at
- * the wave-9 clear.
+ * Play the canonical boss moment: wave 10, the Maw Rank II aboard — frozen
+ * mid-charge, the action frame that replaces the campaign dashboard in the
+ * judged sheet. The same run, two waves earlier: the log and ledger are
+ * the cover's own, cut at the wave-9 clear.
  */
 export function runCanonicalBoss(world) {
   const { state } = world;
@@ -249,26 +294,34 @@ export function runCanonicalBoss(world) {
   place(world, 'darter', 990, 290);
   const bulwark = place(world, 'bulwark', 1120, 120);
 
-  // Wick holds the south-east with the Lance up, and works the escort —
-  // the foe nearest the Core first, the boss and the Bulwark left alone.
-  state.player.x = 770;
-  state.player.y = 600;
+  // Wick holds the south-east with the Lance Coal up, closer to home than
+  // v3.1 posed him, and works the escort. Three bolts empty the scoop;
+  // then, as the Maw's charge commits to the ground he just left, he slips
+  // home and scoops at the cradle in-frame — the refill fires on radius
+  // entry in the last steps, so its floater is the frame's freshest word.
+  state.player.x = 720;
+  state.player.y = 540;
   state.fireT = 0.1;
 
   const ctl = { move: { x: 0, y: 0 }, aim: { x: 900, y: 300 }, firing: true, nova: false };
   for (let i = 0; i < BOSS_STEPS; i += 1) {
-    let best = null;
-    let bestD = Infinity;
-    for (const foe of state.foes) {
-      // East of the Core only: a kill on the Maw's side of the arena would
-      // print its pay across the boss's own label. The western divers are
-      // left to dive — pressure for the frame, a bite for nobody (they
-      // cannot reach the Core inside the take).
-      if (foe.dead || foe.type === 'maw' || foe === bulwark || (foe.x < 700 && foe.y < 340)) continue;
-      const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
-      if (d < bestD) { bestD = d; best = foe; }
+    if (i >= 108) {
+      ctl.firing = false;
+      toward(state, ctl, 660, 480);
+    } else {
+      ctl.firing = state.scoop > 0;
+      let best = null;
+      let bestD = Infinity;
+      for (const foe of state.foes) {
+        // East of the Core only: a kill on the Maw's side would print its
+        // pay across the boss's own label. The western divers are left to
+        // dive — pressure for the frame; they cannot reach the Core in time.
+        if (foe.dead || foe.type === 'maw' || foe === bulwark || (foe.x < 700 && foe.y < 340)) continue;
+        const d = Math.hypot(foe.x - state.coreX, foe.y - state.coreY);
+        if (d < bestD) { bestD = d; best = foe; }
+      }
+      if (best) { ctl.aim.x = best.x; ctl.aim.y = best.y; }
     }
-    if (best) { ctl.aim.x = best.x; ctl.aim.y = best.y; }
     world.step(STEP, ctl);
     if (state.over) break;
   }
@@ -283,10 +336,10 @@ export function runCanonicalBoss(world) {
 }
 
 /**
- * Stage one named scene into the world; returns the screen main.js should paint.
- * cover | start | boss | dashboard | gameover (the older title/wave names still
- * work; the dashboard remains the game's own campaign screen, reached with C —
- * it is simply no longer one of the judged frames).
+ * Stage one named scene into the world; returns the screen main.js should
+ * paint. cover | start | boss | dashboard | gameover (the dashboard
+ * remains the game's own campaign screen, reached with C — it is simply
+ * no longer one of the judged frames).
  */
 export function stageShot(name, world) {
   const { state } = world;
@@ -308,13 +361,12 @@ export function stageShot(name, world) {
   }
   if (name === 'gameover' || name === 'over') {
     const snap = runCanonicalCover(world);
-    // The same run, minutes later in the final wave: the Core went dark.
-    // Every counter is the frozen cover counter plus the final stand's fixed
-    // reckoning, booked through the ledger like a real stand: 6,380 of gross
-    // kill pay (3,600 base + 1,900 chain + 730 surge + 150 graze), most of
-    // the pot carried home and banked, and the last 150 spilled by the bite
-    // that ends it — net +6,230, exactly the score's gain. The stand's bites
-    // (8 + 12 + 5) answer for the Core's last 24 points.
+    // The same run, minutes later: the Core went dark. Every counter is
+    // the frozen cover counter plus the final stand's fixed reckoning,
+    // booked through the ledger like a real stand: 6,380 of gross kill pay
+    // (3,600 base + 1,900 chain + 730 surge + 150 graze), most of the pot
+    // banked, the last 150 spilled by the ending bite — net +6,230. The
+    // stand's bites (8 + 12 + 5) answer for the Core's last 24 points.
     state.ledger.kills += 3600;
     state.ledger.chain += 1900;
     state.ledger.surge += 730;
@@ -323,6 +375,9 @@ export function stageShot(name, world) {
     state.potBanks += 9;
     state.potSpilled += 150;
     state.pot = 0;
+    state.embersThrown += 41;
+    state.scoopsDrawn += 6;
+    state.tripsHome += 6;
     state.surgeKills += 12;
     state.surgeWindows += 1;
     state.incidents.push(

@@ -1,7 +1,7 @@
-// Input: the keyboard and mouse state the world reads each step. Keys are tracked as a
-// set of held codes; one-shot actions (confirm, pause, restart, weapon switch, Nova) are
-// queued as a bitmask the main loop drains once per frame, so a press is never lost
-// between frames and never fires twice.
+// Input: the keyboard and mouse state the world reads each step. Keys are
+// a set of held codes; one-shot actions (confirm, pause, restart, weapon
+// switch, Scatter) are a bitmask the loop drains once per frame, so a
+// press is never lost between frames and never fires twice.
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;

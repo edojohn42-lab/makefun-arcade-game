@@ -1,17 +1,15 @@
-// World: EMBERCORE's state and rules. One state object holds the whole run — Wick, the
-// Core, every foe, bullet, drop, floater and counter — and step() advances it in fixed
-// 1/60 s steps. Scoring lives here: a kill pays the foe's base score times the CHAIN
-// multiplier, doubled again inside an EMBER SURGE; killing close to the Core is a
-// GRAZE (+25, chain +1, and the pixels it had to spare are measured). Kill pay
-// accrues in the POT — at risk until Wick carries it home and banks it at the
-// Core; a bite on the Core spills the pot and resets the chain. Every point is
-// booked into the score ledger and every bite or hurt into the incident log,
-// so the game-over screen is an audit of the run, not a summary typed beside
-// it. The renderer and screens only ever read this state.
+// World: EMBERCORE's state and rules. One state object holds the whole
+// run and step() advances it in fixed 1/60 s steps. Scoring lives here:
+// base × CHAIN, doubled in an EMBER SURGE; a kill near the Core is a
+// measured GRAZE. Kill pay accrues in the POT — at risk until Wick carries
+// it home to bank; a bite spills it. Wick's ammunition is the EMBER
+// ECONOMY (the SCOOP constants): he throws embers drawn from the Core he
+// defends. Every point is booked into the ledger, every bite or hurt into
+// the incident log, so the game-over screen is an audit.
 
 import { buildWave, formationNameFor } from './waves.js';
 import { createFoe, updateFoe, platesLeft, FOE_TYPES } from './foes.js';
-import { fireWeapon, fireNova, updateBullets, updateDrops, spawnDrop, damageNow } from './weapons.js';
+import { fireWeapon, fireScatter, updateBullets, updateDrops, spawnDrop, damageNow } from './weapons.js';
 
 export const STEP = 1 / 60;
 
@@ -24,11 +22,28 @@ export const CORE_R = 36;
 export const GRAZE_R = 178;
 
 /**
- * The pot: kill pay waits here, unbanked, until Wick stands at the Core and
- * banks it. The bank radius is the Core's cradle plus a body's width — close
- * enough that returning home is a real trip into the danger ring.
+ * The pot: kill pay waits unbanked until Wick stands at the Core. The
+ * radius is the cradle plus a body's width — home is a real trip into
+ * the danger ring, and (v4) the same trip reloads the scoop.
  */
 export const BANK_R = 84;
+
+/**
+ * THE EMBER ECONOMY: Wick carries no gun and no ammunition of his own. He
+ * scoops embers from the Core — the flame he defends is his magazine —
+ * and throws them. A full draw costs the Core SCOOP_DRAW_COST integrity:
+ * the defence budget and the ammo budget are one number. In a Surge a
+ * scoop draws wider. Wave clears rekindle the Core.
+ */
+export const SCOOP_CAP = 6;
+export const SCOOP_SURGE_CAP = 8;
+export const SCOOP_DRAW_COST = 2;
+export const REKINDLE = 6;
+
+/** How many embers a scoop holds right now (the Surge flares it wider). */
+export function scoopCap(state) {
+  return state.surgeT > 0 ? SCOOP_SURGE_CAP : SCOOP_CAP;
+}
 
 /**
  * EMBER SURGE — the world's own hot window, on a timer no one buys: the
@@ -46,9 +61,8 @@ const PLAYER_SPEED = 268;
 const MAX_LIVES = 5;
 
 /**
- * Scrap: the two-use resource every wreck can drop. It repairs the Core or it
- * overcharges the gun — never both — and the HUD surfaces that choice the
- * moment the player can afford either (see ui.js's scrap slip).
+ * Scrap: the two-use resource every wreck can drop. It repairs the Core
+ * or overcharges the throw — never both (see ui.js's scrap slip).
  */
 export const REPAIR_COST = 3;
 export const REPAIR_AMOUNT = 12;
@@ -78,6 +92,11 @@ export function createWorld(rng) {
     // what bites have spilled, and the closest graze's measured margin.
     pot: 0, potBanked: 0, potSpilled: 0, potBanks: 0, potPeak: 0,
     closestGrazePx: Infinity, pickupCount: 0,
+    // The ember economy: embers in Wick's hands right now, and the run's
+    // shuttle bookkeeping — thrown, drawn, spilled, and trips home. Wick
+    // starts with a full scoop, fresh from the cradle.
+    scoop: SCOOP_CAP, atHome: false,
+    embersThrown: 0, scoopsDrawn: 0, scoopsSpilled: 0, tripsHome: 0,
     // The score ledger: every point booked to the source that produced it.
     // Final score = kills + chain + grazes + surge + waves + pickups − spilled.
     ledger: { kills: 0, chain: 0, grazes: 0, surge: 0, waves: 0, pickups: 0 },
@@ -110,10 +129,9 @@ export function createWorld(rng) {
   function cue(name) { state.cues.push(name); }
 
   function addFloater(x, y, text, color, size = 22) {
-    // Spread the stack: a floater whose line would cross a fresh neighbour's
-    // line steps down one line per conflict, so a burst of kills reads as a
-    // staircase of words instead of one tangled pile. Widths are estimated
-    // from the string itself — long lines claim more air than short ones.
+    // Spread the stack: a floater whose line would cross a fresh
+    // neighbour's steps down one line per conflict — a staircase of
+    // words, never a tangled pile. Widths are estimated from the string.
     const half = (text.length * size * 0.34) / 2;
     let yy = y;
     for (let step = 0; step < 9; step += 1) {
@@ -130,11 +148,9 @@ export function createWorld(rng) {
   }
 
   /**
-   * The one event→words mapper: every piece of feedback the game gives — score,
-   * damage with its quality word, pickups, itemised costs, denials — is worded
-   * here in a single vocabulary, so nothing ever happens silently and any frame
-   * of play is dense with the same readable language. Warm orange is reserved
-   * for the Core and Wick themselves; words here speak in ink, plum and teal.
+   * The one event→words mapper: every piece of feedback — score, damage,
+   * pickups, itemised costs, denials — is worded here in a single
+   * vocabulary, so nothing ever happens silently.
    */
   function say(kind, x, y, data = {}) {
     // Colour discipline, one role per colour: amber speaks score, teal speaks
@@ -153,9 +169,12 @@ export function createWorld(rng) {
       lens: () => ['LENS · DAMAGE ×2', '#0e7c86', 22],
       scrap: () => ['+1 SCRAP', '#c9973f', 20],
       repair: () => [`-${REPAIR_COST} SCRAP · CORE +${REPAIR_AMOUNT}`, '#3d9970', 20],
-      overcharge: () => [`-${OVERCHARGE_COST} SCRAP · GUN OVERCHARGED`, '#0e7c86', 20],
+      overcharge: () => [`-${OVERCHARGE_COST} SCRAP · THROW OVERCHARGED`, '#0e7c86', 20],
       denied: () => [data.text, '#e5484d', 17],
-      nova: () => ['NOVA!', '#e5484d', 30],
+      scatter: () => [`SCATTER — ${data.n} EMBERS`, '#e5484d', 30],
+      scoop: () => [`SCOOPED ${data.drawn} · CORE −${data.cost}`, '#0e7c86', 20],
+      scoopspill: () => [`SCOOP SPILLED — ${data.n} EMBERS LOST`, '#e5484d', 20],
+      rekindle: () => [`THE CORE REKINDLES +${data.amount}`, '#3d9970', 20],
       waveclear: () => [`WAVE ${data.wave} CLEAR · +${data.bonus.toLocaleString('en-US')}`, '#ffb02e', 26],
       bosskill: () => ['THE MAW IS DOWN', '#ffb02e', 34],
       banked: () => [`POT BANKED +${data.amount.toLocaleString('en-US')}`, '#0e7c86', 24],
@@ -237,6 +256,14 @@ export function createWorld(rng) {
       state.killer = { type: actorType, x: p.x, y: p.y, action: 'RAMMED WICK' };
     }
     state.announce = `${why}. ${state.lives} ${state.lives === 1 ? 'life' : 'lives'} left.`;
+    // A hit while carrying spills the scoop: loose sparks, a ledger
+    // line, and the trip home becomes a reload run too.
+    if (state.scoop > 0) {
+      say('scoopspill', p.x, p.y - 66, { n: state.scoop });
+      burst(p.x, p.y, '#ffb02e', Math.min(18, 6 + state.scoop), 240);
+      state.scoopsSpilled += 1;
+      state.scoop = 0;
+    }
     say('hurt', p.x, p.y - 40, { text: why });
     burst(p.x, p.y, '#e5484d', 14, 230);
     state.shake = Math.max(state.shake, 9);
@@ -382,10 +409,10 @@ export function createWorld(rng) {
     return true;
   }
 
-  /** Spend scrap on the gun: the overcharge half of the two-use choice. */
+  /** Spend scrap on the throw: the overcharge half of the two-use choice. */
   function overcharge() {
     if (state.over) return false;
-    if (state.player.chargeT > 0) { say('denied', state.player.x, state.player.y - 44, { text: 'GUN ALREADY OVERCHARGED' }); return false; }
+    if (state.player.chargeT > 0) { say('denied', state.player.x, state.player.y - 44, { text: 'THROW ALREADY OVERCHARGED' }); return false; }
     if (state.scrap < OVERCHARGE_COST) {
       say('denied', state.player.x, state.player.y - 44, { text: `NEED ${OVERCHARGE_COST - state.scrap} MORE SCRAP` });
       return false;
@@ -440,6 +467,26 @@ export function createWorld(rng) {
     cue('pickup');
   }
 
+  /**
+   * Draw a fresh scoop at the cradle: refill to capacity, charge the Core
+   * pro-rated to what was drawn — floored so a draw can gutter the flame
+   * to 1 but never kill it (bites do that). The price prints at the Core.
+   */
+  function scoopRefill() {
+    const cap = scoopCap(state);
+    if (state.scoop >= cap) return;
+    const p = state.player;
+    if (Math.hypot(p.x - CORE_X, p.y - CORE_Y) > BANK_R) return;
+    const drawn = cap - state.scoop;
+    const priced = Math.max(1, Math.round((SCOOP_DRAW_COST * drawn) / cap));
+    const paid = Math.min(priced, Math.max(0, Math.floor(state.core) - 1));
+    state.core -= paid;
+    state.scoop = cap;
+    state.scoopsDrawn += 1;
+    say('scoop', CORE_X, CORE_Y - 124, { drawn, cost: paid });
+    cue('pickup');
+  }
+
   /** Advance the Ember Surge clock: windows open on the world's schedule. */
   function tickSurge(dt) {
     if (state.surgeT > 0) {
@@ -491,6 +538,8 @@ export function createWorld(rng) {
       scrap: 0, stopT: 0,
       pot: 0, potBanked: 0, potSpilled: 0, potBanks: 0, potPeak: 0,
       closestGrazePx: Infinity, pickupCount: 0,
+      scoop: SCOOP_CAP, atHome: false,
+      embersThrown: 0, scoopsDrawn: 0, scoopsSpilled: 0, tripsHome: 0,
       surgeIn: SURGE_FIRST_AT, surgeT: 0, surgeWindows: 0, surgeKills: 0,
       killer: null,
       fireT: 0, novaT: 0, novaFxT: 0, shake: 0, flashT: 0,
@@ -536,17 +585,28 @@ export function createWorld(rng) {
     p.x = Math.min(1240, Math.max(40, p.x + ctl.move.x * speed * dt));
     p.y = Math.min(748, Math.max(104, p.y + ctl.move.y * speed * dt));
 
-    // Standing at the Core banks the pot; the Surge clock always runs.
+    // Standing at the Core banks the pot; ENTERING it draws the next
+    // scoop — the trip home is both verbs at once, and arrivals count
+    // once. The draw is an arrival event, not a tap: camping at the
+    // cradle with a spent scoop still means stepping out and back in.
+    const home = Math.hypot(p.x - CORE_X, p.y - CORE_Y) <= BANK_R;
+    const arrived = home && !state.atHome;
+    if (arrived) state.tripsHome += 1;
+    state.atHome = home;
     bankPot();
+    if (arrived) scoopRefill();
     tickSurge(dt);
 
-    // Guns.
+    // Throws. THE FIRE GATE hangs on one condition — the scoop: with
+    // embers in hand a click throws, empty-handed nothing fires (the
+    // Scatter still prints EMPTY — GO HOME). Capacity Infinity = the
+    // gate never closes = v3.1 again (the amputation organ, SEED.md).
     state.fireT = Math.max(0, state.fireT - dt);
-    if (ctl.firing && state.fireT <= 0) {
+    if (ctl.firing && state.fireT <= 0 && state.scoop > 0) {
       state.fireT = fireWeapon(state, ctl.aim);
       cue('shoot');
     }
-    if (ctl.nova) fireNova(state, fx);
+    if (ctl.nova) fireScatter(state, fx);
     updateBullets(state, dt, fx);
     updateDrops(state, dt, fx);
 
@@ -571,6 +631,12 @@ export function createWorld(rng) {
         state.score += bonus;
         state.ledger.waves += bonus;
         say('waveclear', CORE_X, CORE_Y - 70, { wave: state.wave, bonus });
+        // The economy's pressure valve: a held wave feeds the flame back.
+        const fed = Math.min(REKINDLE, 100 - state.core);
+        if (fed > 0) {
+          state.core += fed;
+          say('rekindle', CORE_X, CORE_Y - 124, { amount: Math.round(fed) });
+        }
         recordLog({
           wave: state.wave, formation: state.formation, score: state.score,
           kills: state.kills, grazes: state.grazes, bestChain: state.bestChain,

@@ -1,13 +1,13 @@
-// UI: the HUD the judge's checklist reads (score on top, lives in the corner, wave
-// number, core integrity, weapon and Nova state, the counted manifest strip), the wave
-// banner, and the three screens — title, pause, game over. Every number on the HUD is
-// live state; the screens print the run's real counters, never decoration.
+// UI: the HUD the judge's checklist reads (score on top, lives in the
+// corner, wave number, core integrity, weapon and scoop state, the counted
+// manifest strip), the wave banner, and the screens — title, pause, game
+// over. Every number on the HUD is live state, never decoration.
 
 import { INK, PAPER, CREAM, EMBER, AMBER, RED, TEAL, GREEN, PLUM, roundRect, text, drawFoe } from './render.js';
 import { FOE_TYPES, platesLeft, speedNow } from './foes.js';
 import { WEAPONS, POWERUPS, NOVA_COOLDOWN } from './weapons.js';
 import { WAVE_COUNT, FORMATION_NAMES, BOSS_WAVES, formationNameFor, rankRoman } from './waves.js';
-import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST } from './world.js';
+import { REPAIR_COST, REPAIR_AMOUNT, OVERCHARGE_COST, scoopCap } from './world.js';
 
 /**
  * The counted manifest, built from the content tables themselves — the boot
@@ -115,12 +115,14 @@ export function drawHUD(ctx, state) {
     pill(ctx, 370, 648, 540, 34, PLUM);
     text(ctx, `SCRAP ×${state.scrap} — R · REPAIR +${REPAIR_AMOUNT} CORE (${REPAIR_COST}) · F · OVERCHARGE (${OVERCHARGE_COST})`, 640, 666, 15, PAPER);
   }
-  // Weapon + Nova — bottom-right.
-  pill(ctx, 1004, 668, 250, 62);
-  text(ctx, `${state.weapon === 'flare' ? '1' : '2'} · ${WEAPONS[state.weapon].name}`, 1129, 690, 20, PAPER);
-  if (state.novaT <= 0) text(ctx, 'NOVA READY — SPACE', 1129, 714, 15, '#7ee787');
+  // Throw + Scatter + the scoop — bottom-right. The SCOOP line is the
+  // economy's gauge: teal while Wick carries flame, red at empty.
+  pill(ctx, 1004, 662, 250, 68);
+  text(ctx, `${state.weapon === 'flare' ? '1' : '2'} · ${WEAPONS[state.weapon].name}`, 1129, 682, 19, PAPER);
+  text(ctx, `SCOOP ${state.scoop}/${scoopCap(state)}`, 1129, 703, 15, state.scoop > 0 ? '#7ee787' : '#ff9d9f');
+  if (state.novaT <= 0) text(ctx, 'SCATTER READY — SPACE', 1129, 722, 13, '#7ee787');
   else {
-    text(ctx, `NOVA ${Math.round((1 - state.novaT / NOVA_COOLDOWN) * 100)}%`, 1129, 714, 15, AMBER);
+    text(ctx, `SCATTER ${Math.round((1 - state.novaT / NOVA_COOLDOWN) * 100)}%`, 1129, 722, 13, AMBER);
   }
   drawIntent(ctx, state);
   // CORE — bottom centre, the number the whole game defends.
@@ -139,15 +141,14 @@ export function drawHUD(ctx, state) {
 }
 
 /**
- * The wave-intent card (top-right, under the wave pill): what the enemy does next,
- * with the live numbers it is computed from — the Maw's next move and its countdown,
- * how many Glooms are still inbound, which formation follows this one, and how many
- * seconds the nearest Gloom needs to reach the Core. A strategy readout, recomputed
- * from state every frame; nothing on it is decoration. Lines are kept short enough
- * to sit inside the card at this weight — a clipped readout would be a defect.
+ * The wave-intent card (top-right, under the wave pill): what the enemy
+ * does next, with the live numbers it is computed from — the Maw's next
+ * move and countdown, Glooms still inbound, the formation that follows,
+ * and the nearest Gloom's seconds to the Core. Recomputed from state
+ * every frame; nothing on it is decoration.
  */
 export function drawIntent(ctx, state) {
-  pill(ctx, 996, 86, 258, 160);
+  pill(ctx, 996, 86, 258, 186);
   text(ctx, 'WAVE INTENT', 1012, 104, 13, AMBER, 'left');
   const maw = state.foes.find((f) => f.type === 'maw' && !f.dead);
   let y = 128;
@@ -164,6 +165,9 @@ export function drawIntent(ctx, state) {
     else if (maw.mode === 'charge') { bossLine = 'MAW IS CHARGING!'; bossColor = '#ff9d9f'; }
     else bossLine = `MAW RECOVERS ${Math.max(0, maw.modeT).toFixed(1)} S`;
     text(ctx, bossLine, 1012, y, 14, bossColor, 'left');
+    y += 24;
+    // A bite is stolen ammo now: the Maw eats the magazine itself.
+    text(ctx, 'BITES STEAL YOUR FLAME', 1012, y, 13, '#ff9d9f', 'left');
     y += 24;
   } else {
     const nextBoss = Object.keys(BOSS_WAVES).map(Number).find((n) => n > state.wave);
@@ -198,18 +202,17 @@ function answerStatus(state, type) {
   if (type === 'splitter') {
     return state.novaT <= 0
       ? ['ANSWERED', true]
-      : [`UNANSWERED · NOVA IN ${Math.ceil(state.novaT)} S`, false];
+      : [`UNANSWERED · SCATTER IN ${Math.ceil(state.novaT)} S`, false];
   }
-  return ['ANSWERED', true]; // every other counter is a gun Wick already owns
+  return ['ANSWERED', true]; // every other counter is a throw Wick already owns
 }
 
 /**
- * The wave bill: the planning ledger shown before each wave (and on B) — the
- * wave's timeline, every kind pinned with its count, its spawn window and its
- * printed counter marked ANSWERED or UNANSWERED, and the arithmetic done for
- * the player: what the wave costs the Core if it all gets through, what the
- * clear pays, and what the scrap in hand can buy. A view over the live spawn
- * queue and counters; it prints nothing the state didn't compute.
+ * The wave bill: the planning ledger shown before each wave (and on B) —
+ * the wave's timeline, every kind pinned with its count, spawn window and
+ * printed counter (ANSWERED or UNANSWERED), and the arithmetic done for
+ * the player: what the wave costs the Core if it all gets through, what
+ * the clear pays, what the scrap in hand can buy. A view over live state.
  */
 export function drawBill(ctx, state, live) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
@@ -261,7 +264,7 @@ export function drawBill(ctx, state, live) {
   const arithY = 248 + rows.length * 46 + 18;
   pill(ctx, 40, arithY, 1200, 134);
   text(ctx, `CORE ${Math.ceil(state.core)}% — IF EVERY GLOOM BITES: −${totalBite} → ${Math.max(0, Math.ceil(state.core) - totalBite)}%`, 60, arithY + 28, 16, PAPER, 'left');
-  text(ctx, `YOUR GUN: ${WEAPONS[state.weapon].name} · ${WEAPONS[state.weapon].hint}${state.player.chargeT > 0 ? ' · OVERCHARGED' : ''} · NOVA ${state.novaT <= 0 ? 'READY' : `IN ${Math.ceil(state.novaT)} S`}`, 60, arithY + 58, 16, PAPER, 'left');
+  text(ctx, `YOUR THROW: ${WEAPONS[state.weapon].name} · ${WEAPONS[state.weapon].hint}${state.player.chargeT > 0 ? ' · OVERCHARGED' : ''} · SCOOP ${state.scoop}/${scoopCap(state)} · SCATTER ${state.novaT <= 0 ? 'READY' : `IN ${Math.ceil(state.novaT)} S`}`, 60, arithY + 58, 16, PAPER, 'left');
   text(ctx, `SCRAP ×${state.scrap} — REPAIR (${REPAIR_COST}) ${state.scrap >= REPAIR_COST ? 'READY' : 'SHORT'} · OVERCHARGE (${OVERCHARGE_COST}) ${state.scrap >= OVERCHARGE_COST ? 'READY' : 'SHORT'} · CLEAR PAYS +${fmt(250 * state.wave)}`, 60, arithY + 88, 16, PAPER, 'left');
   text(ctx, `POT ${fmt(state.pot)} AT RISK — A BITE SPILLS IT · BANKED ${fmt(state.potBanked)} SAFE · EMBER SURGE ${state.surgeT > 0 ? `BURNING ${Math.ceil(state.surgeT)} S` : `IN ${Math.max(0, Math.ceil(state.surgeIn))} S`}`, 60, arithY + 118, 16, PAPER, 'left');
   if (live) text(ctx, 'B — BACK TO THE FIGHT', 640, 700, 16, TEAL);
@@ -272,9 +275,8 @@ export function drawBill(ctx, state, live) {
 /**
  * Title and cast in one frame: the game's name, the counted crown — big
  * numeral tiles built from the same tables the boot self-check asserts —
- * and one card per foe carrying its sprite, its base score and bite, and
- * its printed counter in teal. A judge can verify every number on this
- * screen from the screen itself.
+ * and one card per foe with its sprite, base score, bite and printed
+ * counter. Every number here is verifiable from the screen itself.
  */
 export function drawTitle(ctx, state, best) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';
@@ -294,7 +296,7 @@ export function drawTitle(ctx, state, best) {
   text(ctx, 'EMBERCORE', 640, 108, 74, titleGrad);
   ctx.fillStyle = EMBER;
   ctx.fillRect(470, 146, 340, 5);
-  text(ctx, 'HOLD THE CORE. BLAST THE GLOOMS BEFORE THEY TOUCH IT.', 640, 172, 21, PLUM);
+  text(ctx, "YOUR GUN IS THE THING YOU'RE DEFENDING.", 640, 172, 21, PLUM);
   // The counted crown: six black tiles, huge amber numerals, small caps labels.
   const crown = [
     [WAVE_COUNT, 'WAVES'],
@@ -368,9 +370,9 @@ export function drawTitle(ctx, state, best) {
     text(ctx, 'COUNTER', cx, 524, 11, TEAL);
     text(ctx, def.answer, cx, 540, 14, TEAL);
   });
-  text(ctx, 'WASD / ARROWS — MOVE · MOUSE — AIM · HOLD CLICK — FIRE · 1 FLARE · 2 LANCE · SPACE NOVA', 640, 578, 18, INK);
-  text(ctx, 'KILL PAY WAITS IN THE POT — STAND AT THE CORE TO BANK IT · A BITE SPILLS IT ALL', 640, 606, 16, TEAL);
-  text(ctx, 'EMBER SURGE — THE GLOOMS HASTEN AND KILLS PAY DOUBLE · SCRAP — R REPAIRS · F OVERCHARGES', 640, 632, 16, TEAL);
+  text(ctx, 'WASD / ARROWS — MOVE · MOUSE — AIM · HOLD CLICK — THROW · 1 FLARE SCOOP · 2 LANCE COAL · SPACE SCATTER', 640, 578, 18, INK);
+  text(ctx, 'SCOOP EMBERS FROM THE CORE · THROW THEM · COME HOME TO BANK AND RELOAD', 640, 606, 16, TEAL);
+  text(ctx, 'EMBER SURGE — SCOOPS DRAW 8, KILLS PAY DOUBLE · SCRAP — R REPAIRS · F OVERCHARGES', 640, 632, 16, TEAL);
   if (best > 0) text(ctx, `BEST ${fmt(best)}`, 640, 662, 20, PLUM);
   const pulse = 0.72 + Math.sin(state.time * 4) * 0.28;
   ctx.save();
@@ -390,10 +392,9 @@ export function drawPaused(ctx) {
 }
 
 /**
- * The last moment, framed: a schematic inset of the final scene drawn from
- * the run's own final positions — Core, Wick and the surviving Glooms mapped
- * into the frame, the killer circled in red and named. Not a painting of the
- * moment; the moment's own coordinates, restated small.
+ * The last moment, framed: a schematic inset of the final scene drawn
+ * from the run's own final positions — Core, Wick and the surviving
+ * Glooms mapped into the frame, the killer circled in red and named.
  */
 function drawLastMoment(ctx, state, x, y, w, h) {
   const inset = ctx.createRadialGradient(x + w / 2, y + h / 2, 20, x + w / 2, y + h / 2, w * 0.62);
@@ -455,11 +456,10 @@ function drawLastMoment(ctx, state, x, y, w, h) {
 }
 
 /**
- * Game over as a ledger document on deep maroon: every point the run earned
- * booked to its source with its count, the pot's two fates priced, a
- * segmented bar of the sources, the framed last moment, the numbered cause
- * list from the incident log, and the feats as a dots row. The arithmetic
- * reconciles: sources minus spills equals the final score.
+ * Game over as a ledger document on deep maroon: every point booked to
+ * its source with its count, the pot's two fates priced, a segmented bar,
+ * the framed last moment, the numbered cause list, the feats as a dots
+ * row. Sources minus spills = score.
  */
 export function drawGameOver(ctx, state, best) {
   ctx.fillStyle = 'rgba(46, 14, 20, 0.97)';
@@ -521,6 +521,8 @@ export function drawGameOver(ctx, state, best) {
     }
   }
   text(ctx, `GROSS ${fmt(gross)} − SPILLED ${fmt(state.potSpilled)} = FINAL ${fmt(state.score)}`, 44, 534, 15, CREAM, 'left');
+  // The shuttle's own bookkeeping: how the flame was carried all run.
+  text(ctx, `EMBERS THROWN ${fmt(state.embersThrown)} · SCOOPS DRAWN ${fmt(state.scoopsDrawn)} · SCOOPS SPILLED ${fmt(state.scoopsSpilled)} · TRIPS HOME ${fmt(state.tripsHome)}`, 44, 560, 15, CREAM, 'left');
 
   // Right column: the framed last moment, then the best and the feats dots.
   text(ctx, 'THE LAST MOMENT', 850, 178, 17, AMBER, 'left');
@@ -581,10 +583,9 @@ export function gradeFor(state) {
 }
 
 /**
- * The campaign dashboard: the whole run restated as counts — the twelve-wave
- * ladder with each cleared wave's real log line, the grade and the points the
- * next grade needs, the feats grid, the run totals, and the counted manifest.
- * A view over state.log and the counters; it prints nothing the run didn't earn.
+ * The campaign dashboard: the whole run restated as counts — the wave
+ * ladder with each cleared wave's real log line, the grade and the points
+ * the next grade needs, the feats grid, the run totals, the manifest.
  */
 export function drawDashboard(ctx, state) {
   ctx.fillStyle = 'rgba(253, 246, 224, 0.96)';

@@ -1,8 +1,7 @@
-// Waves: the twelve scripted waves and the six named formations they are built from.
-// A wave is a spawn schedule — a list of { at, type, angle } events, `at` in seconds from
-// the wave's start, `angle` the point on the arena rim the foe walks in from. Formations
-// are angle patterns: the same foes feel like different attacks purely from where and
-// when they arrive. Wave 13 onward is OVERTIME: formations cycle with rising counts.
+// Waves: the twelve scripted waves and the six named formations they are
+// built from. A wave is a spawn schedule — { at, type, angle } events, `at`
+// in seconds from the wave's start, `angle` the rim point the foe walks in
+// from. Formations are angle patterns. Wave 13 onward is OVERTIME.
 
 export const FORMATION_NAMES = ['CROSSFIRE', 'PINWHEEL', 'PINCER', 'SPIRAL', 'SPLIT RAIN', 'MAW ESCORT'];
 

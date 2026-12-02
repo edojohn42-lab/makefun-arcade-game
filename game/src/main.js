@@ -1,12 +1,10 @@
-// Boot and the one loop. Input is read every frame; the world advances in fixed 1/60 s
-// steps (several in a slow frame, none in a fast one); the renderer paints the world,
-// the HUD and whichever screen is up: title, play, paused, campaign, game over.
-//
-// ?seed=N fixes the spawn pattern. ?shot=cover|start|dashboard|gameover (with
-// &seed=N) hands the world to the director in shots.js, which stages one canonical
-// run through the game's own functions and the real simulation, paints it twice and
-// sets window.__shotReady — the loop never starts. window.__EMBER exposes a
-// read-only snapshot for automated playtests.
+// Boot and the one loop. Input is read every frame; the world advances
+// in fixed 1/60 s steps; the renderer paints the world, the HUD and
+// whichever screen is up. ?seed=N fixes the spawn pattern.
+// ?shot=cover|start|boss|gameover hands the world to the director in
+// shots.js, which stages one canonical run through the real simulation
+// and sets window.__shotReady — the loop never starts. window.__EMBER
+// exposes a read-only snapshot for automated playtests.
 
 import { createWorld, createRandom, STEP } from './world.js';
 import { FOE_TYPES } from './foes.js';
@@ -34,10 +32,10 @@ const state = world.state;
 const audio = createAudio();
 
 /**
- * Boot self-check: the counts the title, HUD and manifest promise, asserted against
- * the content tables themselves (weapons counts the Nova beside the two guns).
- * A build that cannot keep its own manifest honest says so in the console instead
- * of starting quietly — the counted lines a judge reads are then guaranteed true.
+ * Boot self-check: the counts the title, HUD and manifest promise, asserted
+ * against the content tables themselves (weapons counts the Scatter beside
+ * the two throws). A build that cannot keep its manifest honest says so in
+ * the console instead of starting quietly.
  */
 const CONTENT = {
   waves: WAVE_COUNT,
@@ -107,6 +105,9 @@ if (shot) {
       wave: state.wave, foes: state.foes.length, chain: state.chain, over: state.over,
       log: state.log.length, mawKills: state.mawKills, scrap: state.scrap,
       pot: state.pot, potBanked: state.potBanked, potSpilled: state.potSpilled,
+      scoop: state.scoop, embersThrown: state.embersThrown,
+      scoopsDrawn: state.scoopsDrawn, scoopsSpilled: state.scoopsSpilled,
+      tripsHome: state.tripsHome, coreRaw: Math.round(state.core * 10) / 10,
       ledger: { ...state.ledger }, incidents: state.incidents.length,
       closestGrazePx: Number.isFinite(state.closestGrazePx) ? state.closestGrazePx : null,
       surgeT: Math.round(state.surgeT * 10) / 10, surgeIn: Math.round(state.surgeIn * 10) / 10,

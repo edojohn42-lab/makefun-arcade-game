@@ -1,16 +1,9 @@
-// Render: everything the canvas paints of the world itself — the bright cream arena,
-// the Ember Core, the Glooms, Wick, bullets, drops, particles and floaters. Dark ink
-// sprites on a light ground (the deliberate inverse of a black-on-black night scene):
-// every actor reads at a glance, and at the judge's 768 px the silhouettes still hold.
-// Screens and HUD live in ui.js; this file never draws text larger than a foe label.
-//
-// v3 art pass (visual overhaul only — no system, count or staging changed): every
-// actor is now a layered vector build — path shapes, gradient bodies, soft cast
-// shadows and rim light — and Wick's lantern is a real light source: it pools on
-// the floor, warms the Core's plate and rims any Gloom that comes close. The
-// arena gains depth (rim machinery, a vignette, drifting ember motes, a survey
-// grid that lights up near the action) while the plates stay flat radial colour
-// — never a chessboard; that pattern is another game's signature, not ours.
+// Render: everything the canvas paints of the world itself — the bright
+// cream arena, the Ember Core, the Glooms, Wick, bullets, drops, particles
+// and floaters. Dark ink sprites on a light ground; screens and HUD live
+// in ui.js. Every actor is a layered vector build — gradient bodies, cast
+// shadows, rim light — and Wick's lantern is a real light source: it
+// pools on the floor and rims any Gloom that comes close.
 
 import { FOE_TYPES, platesLeft, rimPoint } from './foes.js';
 import { POWERUPS } from './weapons.js';
@@ -1033,6 +1026,22 @@ function drawPlayer(ctx, state) {
     ctx.arc(p.x + off, p.y + 25.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  // The carried scoop: one loose ember orb per ember in hand, riding in a
+  // loose arc behind Wick — the magazine is visible on the hero himself.
+  const carried = state.scoop || 0;
+  for (let i = 0; i < carried; i += 1) {
+    const a = p.face + Math.PI + (i - (carried - 1) / 2) * 0.36;
+    const ex = p.x + Math.cos(a) * 31;
+    const ey = p.y + Math.sin(a) * 31 + Math.sin(state.time * 7 + i * 1.7) * 1.6;
+    ctx.fillStyle = '#ff7a1a';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd76e';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.globalAlpha = 1;
   if (p.oilT > 0 || p.lensT > 0) {
     ctx.strokeStyle = p.lensT > 0 ? TEAL : GREEN;
@@ -1092,11 +1101,10 @@ function drawBullets(ctx, state) {
 }
 
 /**
- * The label budget: at most three world labels exist in any frame, granted in fixed
- * priority order (the Maw, a fresh power-up, then the heaviest foes). Each label
- * takes the slot above its actor, or below when above would touch a HUD zone or an
- * already-placed label; if neither slot is clear the label waits for a later frame.
- * Overlap is therefore structurally impossible — the clipped-label defect cannot recur.
+ * The label budget: at most three world labels in any frame, granted in
+ * fixed priority order (the Maw, a fresh power-up, then the heaviest
+ * foes). Each label takes the slot above its actor, or below when above
+ * would touch a HUD zone or a placed label; if neither is clear it waits.
  */
 const LABEL_BUDGET = 3;
 const LABEL_PRIORITY = { maw: 0, bulwark: 1, splitter: 2, darter: 4, mini: 5 };
@@ -1104,7 +1112,7 @@ const LABEL_PRIORITY = { maw: 0, bulwark: 1, splitter: 2, darter: 4, mini: 5 };
 /** The Maw's label speaks its current intent — and the answer to it. */
 function mawLabel(foe) {
   switch (foe.mode) {
-    case 'telegraph': return 'THE MAW — WINDUP · BREAK THE LINE — NOVA ANSWERS';
+    case 'telegraph': return 'THE MAW — WINDUP · BREAK THE LINE — SCATTER ANSWERS';
     case 'charge': return 'THE MAW — CHARGING · NO ANSWER NOW';
     case 'recover': return 'THE MAW — WINDED · PUNISH IT NOW';
     default: return 'THE MAW — STALKING · LANCE PIERCES ITS HIDE';
@@ -1130,7 +1138,7 @@ function labelRequests(state) {
     requests.push({
       prio: 3,
       str: drop.kind === 'scrap'
-        ? 'SCRAP — REPAIR THE CORE OR OVERCHARGE THE GUN'
+        ? 'SCRAP — REPAIR THE CORE OR OVERCHARGE THE THROW'
         : `${POWERUPS[drop.kind].name} — ${POWERUPS[drop.kind].tag}`,
       above: { x: drop.x, y: drop.y - 34 },
       below: { x: drop.x, y: drop.y + 46 },
@@ -1201,10 +1209,10 @@ function drawLabels(ctx, state) {
 }
 
 /**
- * The next inbound gate: foes not yet in the arena are off-screen threats, so
- * the rim gate they will use carries an arrow pointing in, the seconds until
- * they arrive, and the gate's distance from the Core — the threat is priced
- * and placed before it exists. Only the next gate is marked; one arrow reads.
+ * The next inbound gate: foes not yet in the arena are off-screen threats,
+ * so the rim gate they will use carries an arrow pointing in, the seconds
+ * until they arrive, and the gate's distance from the Core. Only the next
+ * gate is marked; one arrow reads.
  */
 function drawGateMarker(ctx, state) {
   if (state.phase !== 'active' || state.over || state.spawnQueue.length === 0) return;
@@ -1263,10 +1271,10 @@ function drawFloaters(ctx, state) {
 }
 
 /**
- * The one dominant headline: a staged scene (the director in shots.js) may pose
- * a single moment line over the fight — the frame's hierarchy anchor, two to
- * three times the size of any floater, with everything else subordinate. Live
- * play never poses one; the Surge and the banners speak for themselves there.
+ * The one dominant headline: a staged scene (the director in shots.js)
+ * may pose a single moment line over the fight — the frame's hierarchy
+ * anchor, two to three times any floater's size. Live play never poses
+ * one; the Surge and the banners speak for themselves there.
  */
 function drawHeadline(ctx, state) {
   const h = state.headline;

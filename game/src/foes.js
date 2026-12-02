@@ -1,16 +1,17 @@
-// Foes: the five Glooms — what each one is (the table), how it walks in from the rim,
-// and how it behaves. Every foe converges on the Ember Core; reaching it costs the Core
-// the foe's `bite` and despawns the foe. The Maw is the exception: it holds a ring
-// around the Core, calls Minis, and hunts Wick himself with a telegraphed charge.
+// Foes: the five Glooms — what each one is (the table), how it walks in
+// from the rim, and how it behaves. Every foe converges on the Ember Core;
+// reaching it costs the Core the foe's `bite`. The Maw is the exception:
+// it holds a ring around the Core, calls Minis, and hunts Wick himself
+// with a telegraphed charge.
 
 /**
  * The five Glooms. `answer` is the counter each foe carries on its label and on
  * the wave bill, in plain words — a telegraph that teaches how to beat it.
  */
 export const FOE_TYPES = {
-  mini:     { name: 'MINI',     tag: 'SLOW · FRAGILE',        r: 17,  hp: 1,  speed: 62,  bite: 3,  score: 50,  answer: 'ANY GUN ANSWERS' },
+  mini:     { name: 'MINI',     tag: 'SLOW · FRAGILE',        r: 17,  hp: 1,  speed: 62,  bite: 3,  score: 50,  answer: 'ANY THROW ANSWERS' },
   darter:   { name: 'DARTER',   tag: 'FAST · WEAVES',         r: 24,  hp: 1,  speed: 132, bite: 5,  score: 100, answer: 'FLARE FAN CATCHES IT' },
-  splitter: { name: 'SPLITTER', tag: 'SPLITS INTO 2 MINIS',   r: 42,  hp: 3,  speed: 46,  bite: 8,  score: 150, answer: 'NOVA CLEARS THE BROOD' },
+  splitter: { name: 'SPLITTER', tag: 'SPLITS INTO 2 MINIS',   r: 42,  hp: 3,  speed: 46,  bite: 8,  score: 150, answer: 'SCATTER CLEARS THE BROOD' },
   bulwark:  { name: 'BULWARK',  tag: 'ARMOURED · 6 PIPS',     r: 38,  hp: 6,  speed: 34,  bite: 12, score: 300, answer: 'LANCE PIERCES THE PLATE' },
   maw:      { name: 'THE MAW',  tag: 'IT CHARGES WHEN THE RING FILLS', r: 105, hp: 40, speed: 24, bite: 0, score: 5000, answer: 'LANCE PIERCES ITS HIDE' },
 };

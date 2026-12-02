@@ -1,8 +1,8 @@
-// Audio: every sound is synthesised with WebAudio — no files, no network. Effects are
-// short oscillator/noise envelopes keyed by the cue names the world emits; the music is
-// a two-voice loop (a plucked bass line and a sparse bell arp) scheduled a step ahead.
-// The context is created lazily on the first user gesture, as browsers require, and
-// every entry point is safe to call before that: silence until then, never an error.
+// Audio: every sound is synthesised with WebAudio — no files, no network.
+// Effects are short oscillator/noise envelopes keyed by the cue names the
+// world emits; the music is a two-voice loop scheduled a step ahead. The
+// context starts lazily on the first user gesture; every entry point is
+// safe to call before that: silence until then, never an error.
 
 const CUES = {
   shoot:     { type: 'square', from: 880, to: 320, seconds: 0.07, gain: 0.05 },
